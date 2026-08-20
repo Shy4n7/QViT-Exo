@@ -1,3 +1,7 @@
+<img width="1688" height="932" alt="ChatGPT Image Aug 20, 2026, 02_32_18 PM" src="https://github.com/user-attachments/assets/9346b6b8-e9fd-4f90-bb5c-40b70bc747a0" />
+
+
+
 # QViT-Exo: Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867287.svg)](https://doi.org/10.5281/zenodo.21867287)
