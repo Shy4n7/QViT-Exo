@@ -1,4 +1,4 @@
-<img width="1672" height="941" alt="ChatGPT Image Aug 20, 2026, 02_53_45 PM" src="https://github.com/user-attachments/assets/b9361900-b92b-442e-adc7-86f29b07a3b5" />
+<img width="1672" height="941" alt="QViT-Exo banner" src="https://github.com/user-attachments/assets/b9361900-b92b-442e-adc7-86f29b07a3b5" />
 
 
 
@@ -6,26 +6,44 @@
 # QViT-Exo: Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867287.svg)](https://doi.org/10.5281/zenodo.21867287)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-289%2F289-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-289-brightgreen)](tests/)
+![PyTorch](https://img.shields.io/badge/PyTorch-ViT--B%2F16-EE4C2C)
+![PennyLane](https://img.shields.io/badge/PennyLane-QONN-6C3FB5)
 
-> **Quantum-enhanced attention provides physically interpretable transit signatures
-> and calibrated uncertainty estimates that classical black-box models
-> fundamentally cannot provide.**
+> A Vision Transformer with a quantum attention residual that flags exoplanet transit candidates, says how confident it is with a conformal-prediction guarantee, and shows which part of the light curve it looked at.
 
 This repository accompanies the paper:
 
 > **Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction**
-> Shyan Paul — *Rathinam College of Arts and Science*
+> Shyan Paul, *Rathinam College of Arts and Science*
 
-**Author:** [Shyan Paul](https://github.com/Shy4n7) — ML researcher and quantum computing enthusiast. Passionate about applying quantum machine learning to high-impact astronomical problems. This work combines Vision Transformers, quantum orthogonal neural networks, and conformal prediction to solve one of the most challenging bottlenecks in exoplanet discovery: false-positive vetting at scale.
+**Author:** [Shyan Paul](https://github.com/Shy4n7), ML researcher and quantum computing enthusiast. Passionate about applying quantum machine learning to high-impact astronomical problems. This work combines Vision Transformers, quantum orthogonal neural networks, and conformal prediction to solve one of the most challenging bottlenecks in exoplanet discovery: false-positive vetting at scale.
+
+## Key results
+
+Kepler DR25 KOI catalog, single held-out test split (numbers from the paper, [`paper/main.tex`](paper/main.tex)).
+
+| Model | Recall | Precision | F1 | Uncertainty |
+|---|---|---|---|---|
+| Classical ViT head | 87.1% | 52.6% | 65.6% | None |
+| **QONN attention (this work)** | **91.2%** | 51.4% | **65.7%** | AQCP |
+
+| Calibration (alpha = 0.10) | ECE | Coverage | Abstention | FPR reduction |
+|---|---|---|---|---|
+| Classical + AQCP | 0.018 | 91.0% | 60.3% | 68.0% |
+| QONN + AQCP | 0.046 | 88.3% | 54.3% | 56.0% |
+
+- The quantum head trades a little precision for higher recall, which is the metric that matters for vetting: a missed planet is lost, a false alarm is caught later.
+- AQCP gives both models valid coverage close to the 90% target and lets them abstain on uncertain candidates.
+- Honest caveat: on PR-AUC and ECE the classical head is slightly ahead (0.6044 vs 0.5950, 0.0313 vs 0.0490 in [`results/comparison/metrics_comparison.csv`](results/comparison/metrics_comparison.csv)). Precision is still well below published baselines such as ExoMiner++.
 
 ---
 
 ## Overview
 
-~50% of TESS transit candidates are false positives. Existing state-of-the-art
+About 50% of TESS transit candidates are false positives. Existing state-of-the-art
 classifiers (ExoMiner++) achieve high recall but provide neither interpretability
 nor calibrated uncertainty. **QViT-Exo** solves both simultaneously:
 
@@ -53,7 +71,7 @@ graph LR
     F --> H[How confident is the AI?]
 ```
 
-### How It Works — Plain English
+### How it works, in plain English
 
 | Step | What happens |
 |---|---|
@@ -69,14 +87,11 @@ graph LR
 
 ## Requirements
 
-```bash
-Python 3.11+
-PyTorch 2.5+
-PennyLane 0.44+
-lightkurve 2.5+
-timm 1.0+
-pyts 0.13+
-```
+- Python 3.11+
+- PyTorch 2.2+ and torchvision
+- PennyLane 0.39+
+- lightkurve 2.4+, astropy, pyvo
+- timm 1.0+, pyts 0.13+, scikit-learn
 
 Install all dependencies:
 
@@ -104,7 +119,7 @@ python scripts/train_vit.py \
     --train-csv data/splits/train.csv \
     --val-csv   data/splits/val.csv \
     --data-dir  data/processed
-# Checkpoint → models/vit/best_model.pt
+# Checkpoint: models/vit/best_model.pt
 ```
 
 ### 3. Train the quantum ViT
@@ -115,7 +130,7 @@ python scripts/train_quantum_vit.py \
     --val-csv      data/splits/val.csv \
     --data-dir     data/processed \
     --quantum-mode qonn_attn
-# Checkpoint → models/quantum_vit/best_model.pt
+# Checkpoint: models/quantum_vit/best_model.pt
 ```
 
 ### 4. Uncertainty quantification (AQCP)
@@ -126,7 +141,7 @@ python scripts/run_uq.py \
     --model-type  quantum \
     --val-csv     data/splits/val.csv \
     --data-dir    data/processed
-# Outputs → figures/calibration_curve.png, figures/abstention_curve.png
+# Outputs: figures/calibration_curve.png, figures/abstention_curve.png
 #           results/uq/uq_report.txt
 ```
 
@@ -138,7 +153,7 @@ python scripts/run_interpretability.py \
     --classical-checkpoint models/vit/best_model.pt \
     --val-csv  data/splits/val.csv \
     --data-dir data/processed
-# Outputs → figures/attention_lightcurve_3x3.png
+# Outputs: figures/attention_lightcurve_3x3.png
 #           figures/attention_comparison_3x3.png
 #           results/interpretability/stats_report.txt
 ```
@@ -161,7 +176,7 @@ python scripts/run_interpretability.py \
 │   │   ├── catalog.py            # Kepler KOI DR25 catalog + splits
 │   │   ├── tess_download.py      # TESS LC download (multi-sector stitch)
 │   │   ├── tess_catalog.py       # TESS TOI catalog + cross-match
-│   │   ├── preprocess.py         # Detrend → normalise → σ-clip → phase-fold
+│   │   ├── preprocess.py         # Detrend, normalise, sigma-clip, phase-fold
 │   │   ├── imaging.py            # Recurrence Plot + GADF generation
 │   │   ├── auxiliary.py          # Odd/even depth, secondary eclipse, centroid
 │   │   └── dataset.py            # PyTorch Dataset (image.npy + features.npy)
@@ -226,7 +241,7 @@ python scripts/run_interpretability.py \
 
 ![Threshold Tuning](results/02_threshold_tuning.png)
 
-### Calibration Curve (ECE = 0.0313)
+### Calibration Curve (classical ViT, ECE = 0.0313)
 
 ![Calibration Curve](results/03_calibration_curve.png)
 
@@ -236,13 +251,21 @@ python scripts/run_interpretability.py \
 
 ### Classical vs Quantum Comparison
 
-**PR Curve — Classical ViT (AUC-PR=0.6044) vs Quantum ViT (AUC-PR=0.5950)**
+**PR Curve, Classical ViT (AUC-PR=0.6044) vs Quantum ViT (AUC-PR=0.5950)**
 
 ![PR Comparison](results/comparison/01_pr_curve_comparison.png)
 
-**Calibration — Classical ViT (ECE=0.0313) vs Quantum ViT (ECE=0.0490)**
+**Calibration, Classical ViT (ECE=0.0313) vs Quantum ViT (ECE=0.0490)**
 
 ![Calibration Comparison](results/comparison/02_calibration_comparison.png)
+
+### Where the model looks
+
+Attention mapped back onto the light curve, and quantum vs classical attention side by side (from `scripts/run_interpretability.py`):
+
+![Attention on light curves](figures/attention_lightcurve_3x3.png)
+
+![Quantum vs classical attention](figures/attention_comparison_3x3.png)
 
 ---
 
@@ -251,12 +274,16 @@ python scripts/run_interpretability.py \
 All results in the paper are produced by the scripts above on the Kepler DR25 KOI catalog (7,585 samples, 70/15/15 train/val/test split, stratified). The data download is fully automated via `lightkurve` and the NASA Exoplanet Archive TAP service.
 
 **Expected runtimes on single GPU (NVIDIA RTX 3090 or equivalent):**
-- Dataset build & preprocessing: ~4–8 hours (network-limited)
-- Classical ViT training: ~1.5 hours
-- Quantum ViT training: ~3–6 hours (PennyLane classical simulation with 4-qubit circuits)
-- UQ + interpretability analysis: ~30 minutes
+- Dataset build & preprocessing: about 4 to 8 hours (network-limited)
+- Classical ViT training: about 1.5 hours
+- Quantum ViT training: about 3 to 6 hours (PennyLane classical simulation with 4-qubit circuits)
+- UQ + interpretability analysis: about 30 minutes
 
-All 289 unit and integration tests pass (test coverage: 84%).
+Run the test suite (289 tests):
+
+```bash
+pytest tests/ --cov=src
+```
 
 ---
 
@@ -266,17 +293,15 @@ All 289 unit and integration tests pass (test coverage: 84%).
 
 **QONN residual attention:** Quantum Orthogonal Neural Network layers avoid barren plateaus by design (orthogonal structure preserves gradient norms). Applied as a residual refinement to the frozen classical ViT, with 4-qubit circuits and 2 layers of BasicEntanglerLayers.
 
-**AQCP for calibrated uncertainty:** Softmax probabilities are not calibrated in practice. AQCP provides *mathematically valid* finite-sample coverage guarantees—a property no existing exoplanet vetting system provides. The adaptive nonconformity score explicitly models quantum shot noise.
+**AQCP for calibrated uncertainty:** Softmax probabilities are not calibrated in practice. AQCP provides *mathematically valid* finite-sample coverage guarantees, a property no existing exoplanet vetting system provides. The adaptive nonconformity score explicitly models quantum shot noise.
 
 **Dual-task loss:** Auxiliary regression on transit parameters (period, depth, duration) prevents shortcut learning by forcing the model to reason about physical transit geometry.
 
 ---
 
----
-
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT License.
 
 Data: Kepler and TESS data are publicly available from the
 [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/) and
