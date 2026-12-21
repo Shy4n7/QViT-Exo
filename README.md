@@ -6,9 +6,9 @@
 # QViT-Exo: Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867287.svg)](https://doi.org/10.5281/zenodo.21867287)
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-289-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-303-brightgreen)](tests/)
 ![PyTorch](https://img.shields.io/badge/PyTorch-ViT--B%2F16-EE4C2C)
 ![PennyLane](https://img.shields.io/badge/PennyLane-QONN-6C3FB5)
 
@@ -23,7 +23,9 @@ This repository accompanies the paper:
 
 ## Key results
 
-Kepler DR25 KOI catalog, single held-out test split (numbers from the paper, [`paper/main.tex`](paper/main.tex)).
+Kepler DR25 KOI catalog, numbers from the paper ([`paper/main.tex`](paper/main.tex)).
+
+> **Which split:** the paper calls this the held-out test set, but every evaluation script here reads the **validation** split (`data/splits/val.csv`), and the classical row matches [`results/threshold_results.csv`](results/threshold_results.csv) at threshold 0.4. Treat these as validation results. An evaluation on `data/splits/test.csv` is still to be done.
 
 | Model | Recall | Precision | F1 | Uncertainty |
 |---|---|---|---|---|
@@ -36,7 +38,8 @@ Kepler DR25 KOI catalog, single held-out test split (numbers from the paper, [`p
 | QONN + AQCP | 0.046 | 88.3% | 54.3% | 56.0% |
 
 - The quantum head trades a little precision for higher recall, which is the metric that matters for vetting: a missed planet is lost, a false alarm is caught later.
-- AQCP gives both models valid coverage close to the 90% target and lets them abstain on uncertain candidates.
+- F1 is almost the same for both heads, so the recall gain comes from a different operating point more than from a clearly better model.
+- AQCP brings coverage close to the 90% target (91.0% and 88.3%). The lower false-positive rate comes with abstaining on more than half of the candidates.
 - Honest caveat: on PR-AUC and ECE the classical head is slightly ahead (0.6044 vs 0.5950, 0.0313 vs 0.0490 in [`results/comparison/metrics_comparison.csv`](results/comparison/metrics_comparison.csv)). Precision is still well below published baselines such as ExoMiner++.
 
 ---
@@ -50,7 +53,7 @@ nor calibrated uncertainty. **QViT-Exo** solves both simultaneously:
 | Contribution | What it does |
 |---|---|
 | **QONN attention** | Quantum Orthogonal Neural Network residual in ViT-B/16 attention blocks. Stable training (no barren plateaus). Recall +4.1% over classical head. |
-| **AQCP uncertainty** | Adaptive Quantum Conformal Prediction with shot noise simulation. Finite-sample coverage guarantee: P(y ∈ C(x)) ≥ 1−α. Reduces false-positive rate by 56% via selective abstention. |
+| **AQCP uncertainty** | Adaptive Quantum Conformal Prediction with shot noise simulation. Finite-sample coverage guarantee: P(y ∈ C(x)) ≥ 1−α. Reduces false-positive rate by 56% while abstaining on 54.3% of candidates. |
 | **Attention analysis** | 1D attention profile extracted and compared (Quantum vs. classical, Mann-Whitney p<0.001; entropy H_Q=4.24 vs. H_C=5.27). |
 
 ## Architecture
@@ -209,9 +212,12 @@ python scripts/run_interpretability.py \
 │   ├── visualize_attention.py    # Attention map visualisation
 │   ├── run_uq.py                 # AQCP calibration + figures
 │   ├── run_interpretability.py   # Attention-to-lightcurve analysis
-│   └── run_tess_search.py        # TESS TOI screening (future work)
+│   ├── run_tess_search.py        # TESS TOI screening (future work)
+│   └── run_tess_hunt.py          # Search of new TESS stars
 │
-├── tests/                        # 289 pytest tests (100% pass rate)
+├── tess_hunt/                    # Transit search and false-positive vetting on TESS
+│
+├── tests/                        # 303 pytest tests
 │   ├── test_catalog.py
 │   ├── test_preprocess.py
 │   ├── test_imaging.py
@@ -222,7 +228,8 @@ python scripts/run_interpretability.py \
 │   ├── test_quantum_vit.py       # 23 tests
 │   ├── test_conformal.py         # 18 tests
 │   ├── test_attention_analysis.py # 16 tests
-│   └── test_tess_pipeline.py     # 34 tests
+│   ├── test_tess_pipeline.py     # 34 tests
+│   └── test_tess_hunt.py
 │
 └── paper/
     ├── main.tex                  # Full paper (NeurIPS ML4PS / IEEE QW format)
@@ -267,6 +274,14 @@ Attention mapped back onto the light curve, and quantum vs classical attention s
 
 ![Quantum vs classical attention](figures/attention_comparison_3x3.png)
 
+**Known issue:** the paper reports no correlation between attention and transit ingress or egress. That test could not have found one. At 14 attention steps, the ingress/egress mask it compares against is empty. It needs a wider mask and real transit times before drawing a conclusion.
+
+---
+
+## TESS search
+
+[`tess_hunt/`](TESS_HUNT.md) searches TESS light curves for new transit signals with Box Least Squares and runs each one through false-positive checks. The first run covered 90 stars and found **no planet candidates**: every signal failed at least one check. The trained QViT-Exo model was not used in that run. See the [run report](results/TESS_HUNT_RUN_2026-12-21.md).
+
 ---
 
 ## Reproducing Paper Results
@@ -279,7 +294,7 @@ All results in the paper are produced by the scripts above on the Kepler DR25 KO
 - Quantum ViT training: about 3 to 6 hours (PennyLane classical simulation with 4-qubit circuits)
 - UQ + interpretability analysis: about 30 minutes
 
-Run the test suite (289 tests):
+Run the test suite (303 tests, one of which downloads the KOI catalog from the NASA archive):
 
 ```bash
 pytest tests/ --cov=src
@@ -299,9 +314,16 @@ pytest tests/ --cov=src
 
 ---
 
+## What I learned
+
+- Two models with nearly the same F1 can look very different at one threshold, so precision-recall curves say more than a single recall figure.
+- Conformal prediction gives a coverage target you can check, but the abstention rate has to be reported next to it.
+- A null result needs a sanity check on the test itself. A correlation of exactly 0.0000 was a sign that the mask was empty.
+- Most periodic dips in TESS data are variable stars or noise, so vetting matters as much as detection.
+
 ## License
 
-MIT License.
+[MIT](LICENSE)
 
 Data: Kepler and TESS data are publicly available from the
 [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/) and

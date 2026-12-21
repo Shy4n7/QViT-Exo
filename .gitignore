@@ -15,3 +15,6 @@ htmlcov/
 *.ipynb_checkpoints/
 data/tess_fits/
 data/catalogs/
+.venv/
+venv/
+.ruff_cache/
