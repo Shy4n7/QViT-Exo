@@ -1,7 +1,7 @@
 # TESS hunt summary
 
-Stars searched per pool: recent: 4, oldest: 30, unsearched: 30
-Signals found: 127. Passed every hard check: 0.
+Stars searched per pool: oldest: 30, unsearched: 30
+Signals found: 119. Passed every hard check: 0.
 
 Nothing survived vetting. That is the usual first-pass result.
 
