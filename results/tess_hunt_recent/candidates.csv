@@ -1,0 +1,1 @@
+tic,pool,sector,tmag,period,t0,depth_ppm,dur_h,snr,sde,passed,score,failed,chk_snr>=7.1,chk_sde>=9,chk_n_transits>=2,chk_no_dominant_event,chk_odd_even<3sig,chk_secondary<3sig,chk_depth<5%,chk_rp<2RJ,chk_orbit_outside_star,chk_duty_cycle<0.15,chk_duration_ok,chk_not_sinusoid,chk_not_at_gap_edges,chk_centroid<3sig,chk_no_known_neighbour_match,n_known_within_2arcmin

@@ -5,8 +5,8 @@ Example
 python scripts/run_tess_hunt.py --per-pool 30 --out results/tess_hunt
 python scripts/run_tess_hunt.py --per-pool 30 --checkpoint models/quantum_vit/best_model.pt
 
-Needs network access to mast.stsci.edu, exofop.ipac.caltech.edu and
-exoplanetarchive.ipac.caltech.edu.
+Needs network access to *.stsci.edu (MAST) and *.ipac.caltech.edu (ExoFOP,
+NASA Exoplanet Archive).
 """
 from __future__ import annotations
 
@@ -22,9 +22,11 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tess_hunt.catalogs import KnownObjects
+from tess_hunt.mast_fast import (candidate_stars, choose, download, products, read_lc,
+                                 stars_from_sector)
 from tess_hunt.pipeline import process
 from tess_hunt.report import plot_signal, write_summary
-from tess_hunt.targets import POOLS, draw_targets, lc_arrays
+from tess_hunt.targets import POOLS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("tess_hunt")
@@ -37,7 +39,9 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", default="results/tess_hunt")
     ap.add_argument("--catalog-dir", default="data/catalogs")
-    ap.add_argument("--recent-min-sector", type=int, default=None)
+    ap.add_argument("--fits-cache", default="data/tess_fits")
+    ap.add_argument("--recent-sector", type=int, default=None,
+                    help="newest TESS-SPOC sector at MAST; recent pool is drawn straight from it")
     ap.add_argument("--checkpoint", default=None, help="QViT-Exo weights (optional)")
     ap.add_argument("--model-type", default="quantum", choices=["quantum", "classical"])
     a = ap.parse_args()
@@ -50,28 +54,48 @@ def main():
         qvit = QViTScorer(a.checkpoint, a.model_type)
     rng = np.random.default_rng(a.seed)
 
-    rows, n_by_pool, stars = [], {}, []
+    rows, n_by_pool, searched, pool_info = [], {}, [], {}
     for pool in a.pools:
+        author = POOLS[pool]["author"]
+        if pool == "recent" and a.recent_sector:
+            picked = stars_from_sector(a.recent_sector, pool, a.per_pool, known, rng, author)
+            info, cands = f"sector {a.recent_sector}", picked
+        else:
+            cands = candidate_stars(pool, known, rng, want=max(120, 6 * a.per_pool))
+            picked, info = choose(pool, cands, products(cands, author), a.per_pool, rng)
+        pool_info[pool] = info
+        log.info("%s: %d stars without a TOI/CTOI/planet, %d picked (%s)", pool, len(cands), len(picked), info)
         n_by_pool[pool] = 0
-        for star, lc in draw_targets(pool, a.per_pool, known, rng, a.recent_min_sector):
-            n_by_pool[pool] += 1
-            stars.append(star)
-            time, flux, _err, q, cen = lc_arrays(lc)
+        for star, path in download(picked, a.fits_cache):
+            try:
+                time, flux, q, cen, hdr = read_lc(path, author)
+            except Exception as e:
+                log.warning("read failed %s: %s", path, e)
+                continue
+            star["radius"] = star.get("radius") or hdr["radius"]
             near = known.nearby(star["ra"], star["dec"])
-            for row, sig, (t, f, flat, pgram, checks) in process(star, time, flux, q, cen, near, qvit):
+            try:
+                res = process(star, time, flux, q, cen, near, qvit)
+            except Exception as e:
+                log.warning("process failed TIC %s: %s", star["tic"], e)
+                continue
+            n_by_pool[pool] += 1
+            searched.append({k: v for k, v in star.items() if k != "url"})
+            for row, sig, (t, f, flat, pgram, checks) in res:
+                row["n_known_within_2arcmin"] = len(near)
                 rows.append(row)
                 if row["passed"] or row["snr"] >= 10:
-                    plot_signal(out / "plots" / f"TIC{star['tic']}_P{sig.period:.3f}.png",
+                    plot_signal(out / "plots" / f"TIC{star['tic']}_s{star['sector']}_P{sig.period:.3f}.png",
                                 star, sig, t, f, flat, pgram, checks)
-            log.info("%s %d/%d TIC %s done", pool, n_by_pool[pool], a.per_pool, star["tic"])
 
     df = pd.DataFrame(rows)
     df.to_csv(out / "all_signals.csv", index=False)
-    pd.DataFrame(stars).to_csv(out / "stars_searched.csv", index=False)
+    pd.DataFrame(searched).to_csv(out / "stars_searched.csv", index=False)
     cands = df[df["passed"]].sort_values("score", ascending=False) if len(df) else df
     cands.to_csv(out / "candidates.csv", index=False)
     write_summary(out, rows, n_by_pool, cands.to_dict("records"))
-    print(json.dumps({"stars": n_by_pool, "signals": len(df), "candidates": len(cands)}))
+    print(json.dumps({"stars": n_by_pool, "pool_sectors": pool_info, "signals": len(df),
+                      "candidates": len(cands)}))
 
 
 if __name__ == "__main__":

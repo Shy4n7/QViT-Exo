@@ -95,3 +95,13 @@ def test_small_planet_under_variability():
 def test_more_noise_seeds_stay_clean(seed):
     t, f = sector(seed)
     assert not any(r[0]["passed"] for r in process(STAR, t, f))
+
+
+def test_orbit_inside_big_star_rejected():
+    # a 0.64-day signal on a 3.2 solar-radius star would put the orbit at the stellar surface
+    t, f = sector(7)
+    f = f - box(t, 0.64, 0.3, 1.2 / 24, 2000e-6)
+    star = dict(STAR, radius=3.2, mass=1.5)
+    r = best(process(star, t, f), period=0.64)
+    assert not r["passed"]
+    assert "orbit_outside_star" in r["failed"]
