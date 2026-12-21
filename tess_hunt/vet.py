@@ -71,6 +71,11 @@ def vet(sig: Signal, time, flat, centroid=None, star=None, known_nearby=()):
     ms = star.get("mass") or (rs if np.isfinite(rs) else 1.0)
     exp_d = expected_duration_days(sig.period, rs if np.isfinite(rs) else 1.0, ms)
     ratio = sig.duration / exp_d if exp_d > 0 else np.nan
+    # orbit must clear the star comfortably (a/R* > 2), else it is not a planet
+    a_rsun = 215.03 * ((ms or 1.0) * (sig.period / 365.25) ** 2) ** (1 / 3)
+    a_rs = a_rsun / (rs if np.isfinite(rs) else 1.0)
+    checks["orbit_outside_star"] = (a_rs > 2.0, round(float(a_rs), 2), "hard")
+
     duty = sig.duration / sig.period
     checks["duty_cycle<0.15"] = (duty < 0.15, round(duty, 3), "hard")
     checks["duration_ok"] = (ratio < 2.5, round(float(ratio), 2), "soft")
