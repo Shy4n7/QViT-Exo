@@ -1,0 +1,63 @@
+# TESS hunt: searching new stars for planet candidates
+
+`tess_hunt/` searches TESS light curves of stars that are not yet TOIs, CTOIs
+or known planets, and vets every signal it finds for false positives.
+
+## Three pools
+
+| Pool | Light curves | Brightness | Why |
+|---|---|---|---|
+| `recent` | TESS-SPOC FFI, newest sectors | Tmag 9-13.5 | fresh data, little time for others to search |
+| `oldest` | TESS-SPOC FFI, sectors 1-13 | Tmag 9-13.5 | Year 1, now with 6 years of later sectors to confirm |
+| `unsearched` | TGLC FFI | Tmag 13.5-16 | below the QLP search limit, rarely searched |
+
+"Unsearched" means no TOI or CTOI and fainter than the main QLP search; it
+does not prove no one has ever looked.
+
+## Run
+
+```bash
+pip install lightkurve astroquery matplotlib pandas
+python scripts/run_tess_hunt.py --per-pool 30 --out results/tess_hunt
+# with your trained QViT-Exo weights as a second opinion
+python scripts/run_tess_hunt.py --per-pool 30 --checkpoint models/quantum_vit/best_model.pt
+```
+
+Needs network access to `mast.stsci.edu`, `exofop.ipac.caltech.edu` and
+`exoplanetarchive.ipac.caltech.edu`. Outputs go to `results/tess_hunt/`:
+`SUMMARY.md`, `candidates.csv`, `all_signals.csv`, `stars_searched.csv`, and a
+plot per strong signal in `plots/`.
+
+Tests (no network): `pytest tests/test_tess_hunt.py --noconftest -o addopts=""`
+
+## What the pipeline does
+
+1. Clean: drop flagged cadences, normalise.
+2. Detrend: sliding quadratic fit (0.75-day window) with clipping.
+3. Search: Box Least Squares, 0.5 d to half the baseline, up to 2 signals per star.
+4. Refit: re-detrend with transits masked, fine period/duration grid, so depths
+   are not biased low.
+5. Vet (hard checks must all pass): SNR >= 7.1, SDE >= 9, >= 2 transits, no
+   single event dominates, odd/even depth < 3 sigma, secondary eclipse < 3 sigma,
+   depth < 5%, implied radius < 2 Jupiter radii, duty cycle < 0.15, box beats a
+   sinusoid, centroid shift < 3 sigma (when centroids exist), no catalogued
+   object within 2' at the same period or a simple multiple. Soft flags:
+   duration too long for the star, transits at data-gap edges.
+6. Score: transparent baseline score from SNR and checks. If a checkpoint is
+   given, QViT-Exo also scores the folded light curve. It was trained on Kepler
+   DR25, so its TESS scores are a second opinion.
+
+## Before submitting a CTOI
+
+A signal that passes is only worth a human look. Before uploading:
+
+- Look at the plot: clear dips in both odd and even transits, flat secondary window.
+- Check the target pixel file (lightkurve `search_targetpixelfile`) for a nearby
+  star that dims instead, and look at the star's neighbours on ExoFOP.
+- Recover the same signal in a second pipeline (QLP or eleanor) or another sector.
+- Search ExoFOP for the TIC ID once more in case it became a TOI meanwhile.
+
+CTOIs are uploaded on ExoFOP-TESS with a free ExoFOP account. The upload asks for
+the TIC ID, period, epoch (BJD), depth (ppm), duration (hours) with
+uncertainties, and notes; check the current form for the exact fields.
+`candidates.csv` has these numbers. T0 in the CSV is BTJD = BJD - 2457000.
