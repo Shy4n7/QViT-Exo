@@ -107,6 +107,8 @@ Searching up to four sectors of each star together finds more planets without ac
 
 The pixel check compares images in and out of transit to see whether the dip comes from a neighbouring star. On 150 planets and 150 known neighbour cases it had not been tuned on, it blamed a neighbour for 3 planets (2%) and caught 64 neighbour cases (43%). Passing it does not prove that the dip is on the target.
 
+For signals that pass everything, the hunt also reports whether a neighbouring star can be ruled out: even if the neighbour vanished completely, the dip would be shallower than the one seen. On the test stars this cleared 90 of 291 planets (31%), and wrongly cleared 3 of 85 known neighbour cases (4%). It is information only and rejects nothing, because most real planets cannot be cleared this way.
+
 `run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them. No new planet has been found.
 
 ### Conformal prediction sets on Kepler (90% target)
@@ -152,6 +154,7 @@ python scripts/build_pixel_inputs.py              # downloads the camera images 
 python scripts/train_pixel_vit.py                 # trains and tests the image models
 python scripts/blind_recovery_tess.py             # does the search rediscover known planets?
 python scripts/check_pixels_tess.py               # tests the pixel check
+python scripts/check_neighbours_tess.py           # tests the neighbour check
 ```
 
 Results are written to `results/viability/` (Kepler, and Kepler models on TESS) and `results/tess/`. On an RTX 3050 Laptop GPU (4 GB), the Kepler training takes about two and a half hours. Each script lists its options with `--help`.
@@ -169,7 +172,7 @@ src/uq/                  conformal prediction and calibration
 src/interpretability/    attention analysis
 tess_hunt/               TESS search: download, detection, vetting
 scripts/                 the commands above
-tests/                   263 tests, run with: pytest tests/
+tests/                   run with: pytest tests/
 paper/                   paper source
 ```
 

@@ -1,0 +1,30 @@
+{
+  "train": {
+    "planets": {
+      "stars": 598,
+      "neighbour_ruled_out": 188
+    },
+    "known_neighbour_cases": {
+      "stars": 229,
+      "neighbour_ruled_out": 1
+    },
+    "other_false_positives": {
+      "stars": 394,
+      "neighbour_ruled_out": 54
+    }
+  },
+  "test": {
+    "planets": {
+      "stars": 291,
+      "neighbour_ruled_out": 90
+    },
+    "known_neighbour_cases": {
+      "stars": 85,
+      "neighbour_ruled_out": 3
+    },
+    "other_false_positives": {
+      "stars": 167,
+      "neighbour_ruled_out": 19
+    }
+  }
+}
