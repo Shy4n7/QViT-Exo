@@ -295,6 +295,14 @@ The trees + CNN average is the recommended model on TESS under the rule of Secti
 The false positive rates remain between 27\% and 33\% at this recall, so accepted signals still need manual vetting.
 The quantum ViT differs from the control by $+0.004$ in ROC-AUC (95\% interval $-0.004$ to $+0.013$).
 
+\subsection{Models on camera images}
+
+We trained a small ViT (60 thousand weights) and a small CNN on $15\times15$-pixel images of the same TESS stars, showing the dip, the average image and the target position.
+Validation stars chose the CNN (PR-AUC 0.837 against 0.814 for the ViT), and calibration stars fitted a logistic combination of its score with the trees + CNN average.
+On the test stars this raises the ROC-AUC from 0.931 to 0.943 (difference $+0.013$, 95\% interval $+0.005$ to $+0.020$) and lowers the false positive rate from 29.0\% to 21.4\%, at a recall of 94.5\% instead of 93.8\%.
+On images alone the ViT reaches a ROC-AUC of 0.832 and the CNN 0.819, with overlapping intervals.
+The image model is not part of the blind search below.
+
 \subsection{Blind recovery of known planets}
 \label{sec:blind}
 
