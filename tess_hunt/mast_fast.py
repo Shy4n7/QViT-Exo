@@ -6,6 +6,7 @@ Observations.query_criteria call covers ~100 stars in about a second.
 from __future__ import annotations
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -13,10 +14,12 @@ import numpy as np
 import requests
 from astropy.io import fits
 
+from .catalogs import write_atomic
 from .targets import POOLS, _random_coord
 
 log = logging.getLogger(__name__)
 DL = "https://mast.stsci.edu/api/v0.1/Download/file?uri="
+QUERY_ATTEMPTS = 4
 PROV = {"TESS-SPOC": "TESS-SPOC", "TGLC": "TGLC"}
 
 
@@ -58,11 +61,16 @@ def products(stars, author):
     ids = [str(t) for t in stars]
     rows = []
     for i in range(0, len(ids), 100):
-        try:
-            r = Observations.query_criteria(obs_collection="HLSP", provenance_name=PROV[author],
-                                            target_name=ids[i:i + 100])
-        except Exception as e:
-            log.warning("product query failed: %s", e)
+        for attempt in range(QUERY_ATTEMPTS):
+            try:
+                r = Observations.query_criteria(obs_collection="HLSP", provenance_name=PROV[author],
+                                                target_name=ids[i:i + 100])
+                break
+            except Exception as e:
+                log.warning("product query failed: %s", e)
+                time.sleep(5 * (attempt + 1))
+        else:
+            log.error("no product list for %d stars", len(ids[i:i + 100]))
             continue
         for x in r:
             rows.append((int(str(x["target_name"]).strip()), int(x["sequence_number"]), str(x["dataURL"])))
@@ -105,7 +113,7 @@ def download(stars, cache):
         if not p.exists():
             r = requests.get(DL + s["url"], timeout=180)
             r.raise_for_status()
-            p.write_bytes(r.content)
+            write_atomic(p, r.content)
         return s, p
 
     ok = []

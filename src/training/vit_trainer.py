@@ -32,8 +32,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn as nn
+from sklearn.metrics import f1_score
+from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import DataLoader, Dataset, Subset
 
 logger = logging.getLogger(__name__)
@@ -127,7 +130,7 @@ class ViTTrainer:
     # ------------------------------------------------------------------
 
     def train(self, max_epochs: int | None = None) -> dict:
-        """Run the full training loop with early stopping.
+        """Run the full training loop with early stopping, then restore the best epoch.
 
         Returns
         -------
@@ -145,6 +148,7 @@ class ViTTrainer:
             wandb.init(config=self._config)
             wandb.watch(self._model)
 
+        saved = False
         best_val_loss: float = float("inf")
         best_f1: float = 0.0
         best_planet_recall: float = 0.0
@@ -199,6 +203,7 @@ class ViTTrainer:
                 best_val_loss = val_metrics.loss
                 epochs_without_improvement = 0
                 self._save_checkpoint(epoch=epoch, val_loss=val_metrics.loss)
+                saved = True
             else:
                 epochs_without_improvement += 1
                 if epochs_without_improvement >= patience:
@@ -212,6 +217,10 @@ class ViTTrainer:
         if self._use_wandb:
             import wandb  # noqa: PLC0415
             wandb.finish()
+
+        if saved:
+            self._model.load_state_dict(torch.load(
+                self._checkpoint_dir / "best_model.pt", map_location=self._device, weights_only=True))
 
         return {
             "epochs_trained": epochs_trained,
@@ -266,9 +275,6 @@ class ViTTrainer:
                 all_preds.extend(preds.cpu().numpy())
                 all_labels.extend(labels.cpu().numpy())
 
-        import numpy as np
-        from sklearn.metrics import f1_score
-
         mean_loss = total_loss / max(n_samples, 1)
         accuracy = n_correct / max(n_samples, 1)
         denom = true_positives + false_negatives
@@ -290,7 +296,7 @@ class ViTTrainer:
         k: int = 5,
         max_epochs: int | None = None,
     ) -> list[EpochMetrics]:
-        """Run k-fold cross-validation on *dataset*.
+        """Run k-fold cross-validation on *dataset*, keeping each star in one fold.
 
         Each fold trains an independently initialised copy of the model from
         scratch, evaluates on the held-out fold, and returns the val metrics.
@@ -305,32 +311,27 @@ class ViTTrainer:
         -------
         list[EpochMetrics]  One entry per fold, in fold order.
         """
-        n = len(dataset)  # type: ignore[arg-type]
-        fold_size = n // k
-        indices = list(range(n))
+        labels, stars = getattr(dataset, "labels", None), getattr(dataset, "stars", None)
+        if labels is None:
+            labels = np.array([int(dataset[i][2]) for i in range(len(dataset))])
+        if stars is None:
+            stars = np.arange(len(dataset))
+        folds = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=self._config.get("seed", 42))
+        batch_size = self._config.get("batch_size", _DEFAULT_BATCH_SIZE)
         results: list[EpochMetrics] = []
 
-        for fold in range(k):
-            val_start = fold * fold_size
-            val_end = val_start + fold_size if fold < k - 1 else n
-
-            val_indices = indices[val_start:val_end]
-            train_indices = indices[:val_start] + indices[val_end:]
-
-            train_ds = Subset(dataset, train_indices)
-            val_ds = Subset(dataset, val_indices)
-
+        for fold, (train_indices, val_indices) in enumerate(folds.split(labels, labels, stars)):
             fold_train_loader = DataLoader(
-                train_ds, batch_size=_DEFAULT_BATCH_SIZE, shuffle=True
+                Subset(dataset, train_indices.tolist()), batch_size=batch_size, shuffle=True
             )
             fold_val_loader = DataLoader(
-                val_ds, batch_size=_DEFAULT_BATCH_SIZE, shuffle=False
+                Subset(dataset, val_indices.tolist()), batch_size=batch_size, shuffle=False
             )
 
             # Fresh model copy for each fold
             fold_model = deepcopy(self._model)
 
-            fold_trainer = ViTTrainer(
+            fold_trainer = type(self)(
                 model=fold_model,
                 train_loader=fold_train_loader,
                 val_loader=fold_val_loader,
@@ -395,12 +396,16 @@ class ViTTrainer:
                 loss = loss + self._regression_loss_weight * reg_loss
 
             loss.backward()
+            self._after_backward()
             self._optimizer.step()
 
             total_loss += loss.item() * labels.size(0)
             n_samples += labels.size(0)
 
         return total_loss / max(n_samples, 1)
+
+    def _after_backward(self) -> None:
+        """Hook for subclasses that inspect gradients."""
 
     def _save_checkpoint(self, epoch: int, val_loss: float) -> None:
         """Save model state dict to checkpoint_dir/best_model.pt."""

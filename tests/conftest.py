@@ -92,6 +92,7 @@ def mock_koi_catalog() -> pd.DataFrame:
     data = {
         "kepoi_name": kepoi_names,
         "koi_disposition": dispositions,
+        "kepid": rng.integers(1_000_000, 1_000_000 + total // 2, total),
         "koi_period": rng.uniform(1.0, 400.0, total),
         "koi_time0bk": rng.uniform(100.0, 200.0, total),
         "koi_depth": rng.uniform(100.0, 10_000.0, total),   # ppm

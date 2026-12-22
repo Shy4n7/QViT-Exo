@@ -48,7 +48,6 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn.functional as F
-from torchvision.transforms import InterpolationMode, Resize
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT))
@@ -61,11 +60,9 @@ from src.data.tess_catalog import (
     remove_confirmed,
     extract_toi_params,
 )
-from src.data.preprocess import preprocess_pipeline
-from src.data.imaging import generate_image_pair
-from src.data.auxiliary import extract_auxiliary
-from src.models.vit_model import ExoplanetViT
-from src.models.quantum_vit import ExoplanetQuantumViT
+from src.data.dataset import load_scaling, resize_for_vit
+from src.data.views import make_views, zoom_duration_fraction
+from src.models.loading import load_vit_checkpoint
 from src.interpretability.attention_analysis import (
     cls_attention_last_block,
     attention_to_lightcurve_profile,
@@ -78,47 +75,18 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Image resize to ViT-B/16 input size
-_RESIZE_224 = Resize((224, 224), interpolation=InterpolationMode.BICUBIC, antialias=True)
-
-# NaN sentinels matching dataset.py
-_NAN_SENTINELS: dict[int, float] = {2: 1.0, 4: -1.0}
-
-
-# ---------------------------------------------------------------------------
-# Model loading
-# ---------------------------------------------------------------------------
-
-def _load_quantum(path: str, mode: str) -> ExoplanetQuantumViT:
-    m = ExoplanetQuantumViT(quantum_mode=mode, pretrained=False, regression_head=True)
-    m.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
-    return m.eval()
-
-
-def _load_classical(path: str) -> ExoplanetViT:
-    m = ExoplanetViT(pretrained=False, regression_head=True)
-    m.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
-    return m.eval()
-
-
 # ---------------------------------------------------------------------------
 # Preprocessing helpers
 # ---------------------------------------------------------------------------
-
-def _aux_to_tensor(aux_arr: np.ndarray) -> torch.Tensor:
-    """Apply NaN sentinels and convert to float32 tensor."""
-    arr = aux_arr.astype(np.float32).copy()
-    for idx, sentinel in _NAN_SENTINELS.items():
-        if idx < len(arr) and np.isnan(arr[idx]):
-            arr[idx] = np.float32(sentinel)
-    arr = np.where(np.isnan(arr), np.float32(0.0), arr)
-    return torch.from_numpy(arr)
-
 
 def _process_lightcurve(
     lc: object,
     period_days: float,
     epoch_btjd: float,
+    duration_days: float,
+    scaling: tuple[np.ndarray, np.ndarray],
+    star_radius: float | None = None,
+    star_teff: float | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor] | None:
     """Preprocess a lightkurve LightCurve into (image_tensor, aux_tensor).
 
@@ -135,45 +103,16 @@ def _process_lightcurve(
         logger.debug("Too few cadences (%d) after download.", len(flux_arr))
         return None
 
-    # Full preprocessing pipeline: detrend → normalise → sigma-clip → phase-fold
+    finite = np.isfinite(time_arr) & np.isfinite(flux_arr)
     try:
-        plc = preprocess_pipeline(time_arr, flux_arr, period=period_days, epoch=epoch_btjd)
-    except Exception as exc:
-        logger.debug("preprocess_pipeline failed: %s", exc)
+        views = make_views(time_arr[finite], flux_arr[finite], period_days, epoch_btjd, duration_days,
+                           star_radius=star_radius, star_teff=star_teff)
+    except ValueError as exc:
+        logger.debug("make_views failed: %s", exc)
         return None
-
-    # 2-channel image (RP + GADF, 64×64)
-    try:
-        image_np = generate_image_pair(plc.flux, size=64).astype(np.float32)
-    except Exception as exc:
-        logger.debug("generate_image_pair failed: %s", exc)
-        return None
-
-    image_t = torch.from_numpy(image_np)
-    image_t = _RESIZE_224(image_t)  # (2, 224, 224)
-
-    # Auxiliary diagnostics
-    try:
-        aux = extract_auxiliary(
-            flux=flux_arr,
-            time=time_arr,
-            phase=plc.phase,
-            period=period_days,
-            epoch=epoch_btjd,
-        )
-        aux_np = np.array([
-            aux.odd_depth,
-            aux.even_depth,
-            aux.depth_ratio,
-            float(aux.secondary_eclipse),
-            aux.centroid_shift,
-        ], dtype=np.float32)
-    except Exception as exc:
-        logger.debug("extract_auxiliary failed: %s", exc)
-        aux_np = np.zeros(5, dtype=np.float32)
-
-    aux_t = _aux_to_tensor(aux_np)
-    return image_t, aux_t
+    mean, std = scaling
+    features = ((views.features - mean) / std).astype(np.float32)
+    return resize_for_vit(torch.from_numpy(views.image)), torch.from_numpy(features)
 
 
 # ---------------------------------------------------------------------------
@@ -196,8 +135,7 @@ def _attention_coherence(
     profile : ndarray (N,)
         1-D normalised attention profile from ``attention_to_lightcurve_profile``.
     duration_fraction : float
-        Transit duration as a fraction of the phase window (= duration_hours /
-        (period_days × 24)).  Clamped to [0.01, 0.45].
+        Transit duration as a fraction of the zoomed time axis.  Clamped to [0.01, 0.45].
     t_mid : float
         Transit centre in normalised [0, 1] coordinates.  Always 0.5 for
         phase-folded light curves.
@@ -330,11 +268,9 @@ def main() -> None:
 
     # --- Load model ---
     logger.info("Loading %s model from %s…", args.model_type, args.checkpoint)
-    if args.model_type == "quantum":
-        model = _load_quantum(args.checkpoint, args.quantum_mode)
-    else:
-        model = _load_classical(args.checkpoint)
+    model = load_vit_checkpoint(args.checkpoint, args.model_type, args.quantum_mode)
     model.to(device)
+    scaling = load_scaling(args.checkpoint)
     logger.info("Model ready on %s.", device)
 
     # --- Fetch / load TOI catalog ---
@@ -402,7 +338,8 @@ def main() -> None:
             continue
 
         # Preprocess → image + aux tensors
-        result = _process_lightcurve(lc, period_days, epoch_btjd)
+        result = _process_lightcurve(lc, period_days, epoch_btjd, duration_hrs / 24, scaling,
+                                     row.get("Stellar Radius (R_Sun)"), row.get("Stellar Eff Temp (K)"))
         if result is None:
             logger.debug("TIC %d: preprocessing failed, skipping.", tic_id)
             n_fail += 1
@@ -419,7 +356,7 @@ def main() -> None:
             n_fail += 1
             continue
 
-        duration_fraction = duration_hrs / (period_days * 24.0)
+        duration_fraction = zoom_duration_fraction(period_days, duration_hrs / 24)
         coherence = _attention_coherence(inf["profile"], duration_fraction)
 
         rows.append({

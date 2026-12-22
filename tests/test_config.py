@@ -41,21 +41,9 @@ class TestLoadValidConfig:
 class TestConfigValueTypes:
     """Parsed YAML values have the correct Python types."""
 
-    def test_image_size_is_int(self):
+    def test_split_sizes_are_fractions(self):
         result = load_config(VALID_CONFIG_PATH)
-        assert isinstance(result["image_size"], int), (
-            f"image_size should be int, got {type(result['image_size'])}"
-        )
-
-    def test_sigma_clip_threshold_is_float(self):
-        result = load_config(VALID_CONFIG_PATH)
-        assert isinstance(result["sigma_clip_threshold"], float), (
-            f"sigma_clip_threshold should be float, got {type(result['sigma_clip_threshold'])}"
-        )
-
-    def test_phase_bins_is_int(self):
-        result = load_config(VALID_CONFIG_PATH)
-        assert isinstance(result["phase_bins"], int)
+        assert 0 < result["test_size"] < 1 and 0 < result["val_size"] < 1
 
 
 class TestMissingRequiredKey:

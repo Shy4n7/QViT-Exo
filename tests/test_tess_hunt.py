@@ -45,6 +45,14 @@ def test_eb_odd_even_rejected():
     assert ("odd_even" in r["failed"]) or ("secondary" in r["failed"])
 
 
+def test_deep_planet_with_nearly_equal_transits_passes():
+    t, f = sector(6, noise=200e-6)
+    f = f - box(t, 3.71, 1.3, 2.6 / 24, 10500e-6, every=2) - box(t, 3.71, 1.3, 2.6 / 24, 10000e-6, every=2, offset=1)
+    r = best(process(STAR, t, f))
+    assert r["chk_odd_even_equal"] > 3
+    assert r["passed"], r["failed"]
+
+
 def test_eb_secondary_rejected():
     t, f = sector(3)
     f = f - box(t, 4.4, 1.0, 3 / 24, 8000e-6) - box(t, 4.4, 3.2, 3 / 24, 3000e-6)
@@ -105,3 +113,52 @@ def test_orbit_inside_big_star_rejected():
     r = best(process(star, t, f), period=0.64)
     assert not r["passed"]
     assert "orbit_outside_star" in r["failed"]
+
+
+def test_qvit_scorer_runs_and_reads_planet_class(tmp_path):
+    torch = pytest.importorskip("torch")
+    from src.data.views import N_FEATURES
+    from src.models.vit_model import ExoplanetViT
+    from tess_hunt.score import QViTScorer
+
+    model = ExoplanetViT(pretrained=False, regression_head=False, aux_dim=N_FEATURES, in_chans=4)
+    torch.nn.init.zeros_(model.class_head.weight)
+    model.class_head.bias.data = torch.tensor([0.0, 5.0])
+    torch.save(model.state_dict(), tmp_path / "model.pt")
+    np.savez(tmp_path / "feature_scaling.npz", mean=np.zeros(N_FEATURES, np.float32), std=np.ones(N_FEATURES, np.float32))
+    time = np.arange(0, 27, 0.0204)
+    flux = 1 + np.random.default_rng(0).normal(0, 1e-4, time.size)
+    flux[np.abs((time - 2 + 2) % 4 - 2) < 0.06] -= 1e-3
+    assert QViTScorer(tmp_path / "model.pt", "classical")(time, flux, 4.0, 2.0, 0.12) > 0.99
+
+
+def test_interrupted_save_leaves_no_file(tmp_path, monkeypatch):
+    from tess_hunt import catalogs
+
+    def power_cut(*_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(catalogs.os, "replace", power_cut)
+    with pytest.raises(KeyboardInterrupt):
+        catalogs.write_atomic(tmp_path / "star.fits", b"half")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_known_planet_lists_refresh_daily_and_survive_an_outage(tmp_path, monkeypatch):
+    import io
+    import os
+    from tess_hunt import catalogs
+
+    path = tmp_path / "toi.csv"
+    path.write_text("TOI\n1\n")
+    monkeypatch.setattr(catalogs.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b"TOI\n1\n2\n"))
+    assert len(catalogs._get("url", path)) == 1
+    os.utime(path, (0, 0))
+    assert len(catalogs._get("url", path)) == 2
+    os.utime(path, (0, 0))
+
+    def offline(*a, **k):
+        raise OSError("offline")
+
+    monkeypatch.setattr(catalogs.urllib.request, "urlopen", offline)
+    assert len(catalogs._get("url", path)) == 2

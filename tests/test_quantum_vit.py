@@ -19,6 +19,8 @@ import pytest
 import torch
 import torch.nn as nn
 
+from src.models import quantum_vit
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -298,3 +300,18 @@ class TestBarrenPlateauMonitor:
         monitor = BarrenPlateauMonitor(vqc_model.quantum_parameters)
         variance = monitor.step()
         assert variance == 0.0
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+@pytest.mark.parametrize("refinement", [
+    lambda: quantum_vit._QONNRefinement(768, 4, 2),
+    lambda: quantum_vit._VQCHead(768, 4, 2),
+])
+def test_quantum_layers_train_on_gpu_in_mixed_precision(refinement):
+    layer = refinement().cuda()
+    with torch.autocast("cuda"):
+        out = layer(torch.randn(3, 768, device="cuda"))
+    out.float().square().sum().backward()
+    gradient = next(layer.qlayer.parameters()).grad
+    assert out.device.type == gradient.device.type == "cuda"
+    assert torch.isfinite(gradient).all() and gradient.abs().sum() > 0

@@ -44,98 +44,35 @@
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \begin{abstract}
-Approximately 50\% of TESS transit candidates are false positives arising from
-eclipsing binaries, instrumental artefacts, or background contamination.
-Existing deep learning classifiers---including deep learning convolutional
-neural network (CNN)-based systems such as ExoMiner and ExoMiner++---achieve
-high recall but provide neither calibrated uncertainty estimates nor
-statistically validated interpretability, properties that catalog-building
-astronomers require for prioritised follow-up.
-We present \textbf{QViT-Exo}, a hybrid quantum-classical Vision Transformer that
-addresses both limitations simultaneously.
-The model processes dual-channel 2D representations of phase-folded Kepler
-long-cadence light curves---Recurrence Plots and Gramian Angular
-Fields---fused with five auxiliary diagnostic features through a ViT-B/16
-backbone enhanced with Quantum Orthogonal Neural Network (QONN) attention layers.
-Uncertainty quantification is provided by Adaptive Quantum Conformal Prediction
-(AQCP), which produces prediction sets with provable finite-sample marginal
-coverage guarantees.
-On the Kepler DR25 catalog, QViT-Exo achieves 91.2\% recall and 51.4\% precision
-with an Expected Calibration Error of 0.046 (vs.\ 0.018 for classical softmax),
-reducing false-positive rate by 56\% via selective abstention.
-Quantum attention is statistically more focused than classical ViT
-(Mann-Whitney $p<0.001$; entropy $H_Q=4.24$ vs.\ $H_C=5.27$), though
-transit-aligned concentration was not significant at the current training scale,
-a finding reported transparently as a limitation.
+Most transit signals found by Kepler and TESS need vetting, because eclipsing binaries, background stars and instrument effects imitate planets.
+We test whether a Vision Transformer (ViT) with a small simulated quantum layer improves this vetting, using controls that earlier versions of this work lacked.
+All models are trained on Kepler confirmed planets and false positives, with splits that share no star, three random seeds, and a test set scored only after training.
+On 1,138 test signals, gradient boosting on 18 measured features reaches a PR-AUC of 0.988, a 1D CNN 0.992, and the quantum ViT 0.976.
+Replacing the quantum circuit with an ordinary layer of the same shape changes the PR-AUC by less than 0.001, which is within sampling noise.
+We therefore find no benefit from the quantum layer.
+Class-conditional conformal prediction gives 89.0\% coverage at a 90\% target for the recommended model.
+Applied to 543 TESS signals without retraining, ROC-AUC falls to between 0.80 and 0.86; training on 1,221 other TESS signals raises it to between 0.90 and 0.93.
+In a blind search of single TESS sectors, the full pipeline recovers and accepts 67\% of known planets with at least two transits, and accepts 17\% of known false positives.
+These results replace those of earlier versions, which contained errors in data preparation and evaluation.
 \end{abstract}
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \section{Introduction}
 \label{sec:intro}
 
-The Kepler and TESS space missions have identified tens of thousands of
-planetary transit candidates, yet a large fraction remain unconfirmed due to
-contamination by astrophysical false positives (FPs)---primarily eclipsing
-binaries (EBs) and background stars~\citep{ricker2015,thompson2018}.
-TESS observations from 2024--2025 have added thousands of new TOIs (TESS
-Objects of Interest) at a rate that outpaces ground-based follow-up
-capacity.
-Automated vetting at scale is therefore essential.
+The Kepler and TESS missions have found thousands of transit signals, and many are astrophysical false positives, mainly eclipsing binaries and background stars~\citep{ricker2015,thompson2018}.
+Automated vetting helps to decide which signals deserve follow-up.
 
-Deep learning has become the method of choice for this task.
-Shallue \& Vanderburg~\citep{shallue2018} demonstrated that 1D CNNs trained on
-phase-folded light curves could identify planets with $\sim$90\% recall.
-ExoMiner~\citep{valizadegan2022} and its successor ExoMiner++~\citep{exominerplusplus2025}
-use multi-input architectures that incorporate diagnostic features,
-reaching 93.6\% recall.
-Choudhary et al.~\citep{choudhary2025} showed that Vision Transformers operating
-on Recurrence Plot (RP) images of phase-folded light curves achieve 89.5\%
-recall while generating interpretable spatial attention maps.
+\citet{shallue2018} showed that 1D CNNs on phase-folded light curves can separate planets from false positives.
+ExoMiner~\citep{valizadegan2022} and ExoMiner++~\citep{exominerplusplus2025} add diagnostic inputs, and \citet{choudhary2025} apply Vision Transformers to images of folded light curves.
+Quantum layers have been proposed for ViTs in other fields~\citep{unlu2024,tesi2024}, but a gain can come from the extra parameters and not from the quantum circuit.
 
-Despite this progress, two critical limitations remain unaddressed:
-
+This paper makes three contributions:
 \begin{enumerate}
-  \item \textbf{No calibrated uncertainty.}
-  All existing methods output point-estimate classifications.
-  Softmax probabilities are not calibrated~\citep{angelopoulos2023}:
-  a 90\% softmax score does not imply 90\% real-world confidence.
-  Catalog builders who use these tools for prioritisation need valid
-  confidence intervals, not uncalibrated scores.
-
-  \item \textbf{Interpretability is qualitative, not quantitative.}
-  Attention maps are visualised but not rigorously linked to known physical
-  transit features (ingress/egress edges, transit depth, duration).
-  Without statistical validation, attention-based explanations remain
-  anecdotal.
+  \item A controlled test of a quantum residual layer in a ViT, against both the plain ViT and an ordinary layer of the same shape.
+  \item A comparison with simple baselines (gradient boosting and a 1D CNN) on identical star-disjoint splits.
+  \item A known-answer test on TESS, before and after training on TESS, and a blind test of the whole search on the same stars.
 \end{enumerate}
-
-This paper presents three novel contributions that together close both gaps:
-
-\begin{enumerate}
-  \item \textbf{Quantum-enhanced attention with QONN layers.}
-  We replace the key/value projection in selected ViT-B/16 attention blocks
-  with Quantum Orthogonal Neural Network (QONN) layers~\citep{tesi2024}.
-  QONNs provably avoid barren plateaus~\citep{mcclean2018} and naturally
-  implement orthogonal transformations that preserve the attention
-  normalisation constraint.
-
-  \item \textbf{Calibrated uncertainty via Adaptive Quantum Conformal Prediction (AQCP).}
-  We apply the AQCP framework~\citep{aqcp2025} to model quantum shot noise
-  explicitly and construct prediction sets $\mathcal{C}(x)$ that satisfy
-  \emph{finite-sample} marginal coverage: $\Pr(y \in \mathcal{C}(x)) \geq 1-\alpha$.
-  Samples with $\mathcal{C}(x) = \{0,1\}$ are flagged for astronomer review,
-  directly reducing false-positive rate among confident predictions.
-
-  \item \textbf{Statistically validated attention-to-lightcurve mapping.}
-  We derive a physically grounded 1D attention profile from the 2D RP
-  attention maps and test whether it correlates with ingress/egress
-  indicator vectors using Spearman $\rho$ and a permutation null.
-  We further compare quantum vs.\ classical attention with a Mann-Whitney U
-  test, yielding a publishable result whether or not the difference is significant.
-\end{enumerate}
-
-We also describe a transfer pipeline targeting unvetted TESS sectors 70--83,
-deferred to future work pending domain-adapted fine-tuning.
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \section{Related Work}
@@ -154,11 +91,9 @@ larger backbone capacity.
 \citet{choudhary2025} is the closest predecessor to our work: they apply
 ViT-B/16 to Recurrence Plot images of phase-folded Kepler light curves and
 show that spatial attention maps highlight transit-relevant features.
-We extend this work by (i) adding a GADF second channel, (ii) incorporating
-quantum attention, and (iii) providing calibrated uncertainty.
+We use the same idea with a second image type and add controlled baselines.
 \citet{salinas2025} explore transformer architectures directly on raw TESS
-light curves without phase-folding; our approach complements this by providing
-richer 2D representations.
+light curves without phase-folding.
 
 \paragraph{Quantum vision transformers.}
 \citet{unlu2024} replaced the classification head of ViT with a Variational
@@ -167,8 +102,7 @@ competitive accuracy with 4--8 qubits.
 \citet{cherrat2022} studied quantum self-attention mechanisms theoretically.
 \citet{tesi2024} proposed QONN-based attention layers backed by a provable
 orthogonality guarantee and demonstrated stable training in HEP classification.
-We adopt the QONN formulation as our primary quantum component, using it as a
-residual refinement of the classical ViT attention features.
+We use a small circuit of this kind as a residual on the CLS token.
 \citet{souza2025} applied VQCs to pulsar classification, the most closely
 related astrophysical application.
 
@@ -181,390 +115,217 @@ photometric data~\citep{singer2025}.
 \citet{aqcp2025} extended conformal prediction to the quantum setting,
 incorporating shot noise into the nonconformity score to account for hardware
 uncertainty.
-We adopt their adaptive score $s(x,y) = (1-\mu_y) + \lambda\sigma_y$ and
-calibration protocol directly.
+Our circuits are simulated without shot noise, so we use standard split conformal prediction with one threshold per class.
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \section{Method}
 \label{sec:method}
 
-\subsection{Data Pipeline}
+\subsection{Data}
 \label{sec:data}
 
-\paragraph{Input representations.}
-A light curve $\{(t_i, f_i)\}_{i=1}^N$ is preprocessed via:
-(1) Savitzky-Golay detrending (window 1001 cadences, degree 3);
-(2) median normalisation;
-(3) $5\sigma$ sigma-clipping;
-(4) phase-folding and binning onto 2001 bins centred at phase 0.
+We use the 7,585 Kepler Objects of Interest with disposition CONFIRMED or FALSE POSITIVE~\citep{thompson2018}, on 6,639 stars, and all available long-cadence quarters~\citep{jenkins2010pipeline,jenkins2010lc}.
+Every star is assigned to one split: 5,307 signals for training, 559 for validation, 580 for conformal calibration and 1,138 for testing (413 planets).
+One further test signal could not be built.
 
-The binned flux is then encoded as a 2-channel $64 \times 64$ image:
+Each segment is detrended with a Savitzky--Golay filter while the transits are masked, so the trend does not remove them.
+Upward outliers above $5\sigma$ are clipped.
+The curve is folded on the catalog period and binned into a whole-orbit view (2001 bins) and a zoom of four transit durations on each side (201 bins).
+Period, epoch and duration come from the catalog.
+Each signal then has three inputs:
 \begin{itemize}
-  \item \textbf{Channel 1: Recurrence Plot (RP).}
-  Following \citet{eckmann1987} and \citet{choudhary2025}, we compute a
-  distance-based recurrence matrix.  Cell $(i,j)$ encodes the similarity
-  between time steps $t_i$ and $t_j$; transit signals produce characteristic
-  off-diagonal structures.
-
-  \item \textbf{Channel 2: Gramian Angular Difference Field (GADF).}
-  Following \citet{wang2015}, we transform the flux into polar coordinates and
-  compute the Gramian matrix of angular differences.  GADF encodes local
-  temporal correlations that complement the global structure captured by RP.
+  \item the two folded views;
+  \item a $4\times64\times64$ image with a distance-based recurrence plot~\citep{eckmann1987} and a Gramian Angular Difference Field~\citep{wang2015} of each view;
+  \item 18 features: period, duration, duty cycle, depth, signal-to-noise ratio, number of transits, odd/even difference, three secondary-eclipse measures, two centroid measures, depth scatter, flatness, asymmetry, stellar temperature, stellar radius and planet radius.
 \end{itemize}
 
-Images are bilinearly upsampled to $224 \times 224$ for ViT-B/16 input.
-
-\paragraph{Auxiliary diagnostics.}
-A 5-element vector accompanies each sample:
-\[
-\mathbf{a} = [\delta_\text{odd},\; \delta_\text{even},\; \delta_\text{odd}/\delta_\text{even},\; \mathbf{1}_\text{sec.eclipse},\; \Delta_\text{centroid}],
-\]
-where $\delta_\text{odd/even}$ are transit depths on odd/even transits
-(alternating depths indicate an EB), $\mathbf{1}_\text{sec.eclipse}$ flags a
-flux dip at phase $\approx$0.5 (secondary eclipse diagnostic), and
-$\Delta_\text{centroid}$ is the mean in-/out-of-transit centroid displacement
-(non-zero for background contamination).
-NaN values (e.g., when a TPF is unavailable) are replaced with
-physically-motivated sentinels.
-
-\subsection{Model Architecture}
+\subsection{Models}
 \label{sec:architecture}
 
-\paragraph{Backbone.}
-We use a ViT-B/16~\citep{dosovitskiy2021} with pretrained ImageNet weights
-from \texttt{timm}~\citep{timm2019}.  The patch embedding layer is modified to
-accept 2-channel input.  The backbone is frozen during quantum training to
-prevent gradient interference.
+\textbf{Boosted trees} use the 18 features only~\citep{scikit2011}.
+\textbf{The 1D CNN} uses the two views and the features.
+\textbf{Trees + CNN} averages the probabilities of these two models.
+\textbf{The ViT} is a ViT-B/16~\citep{dosovitskiy2021} with pretrained weights from \texttt{timm}~\citep{timm2019}. It takes the image, resized to $224\times224$, and the features.
+All its layers are fine-tuned.
 
-\paragraph{QONN residual attention (primary).}
-Following \citet{tesi2024}, we insert a QONN residual layer after the last
-ViT attention block.  The residual takes the 768-dimensional CLS token, maps
-it to $n_q = 4$ qubits via a learned linear projection and an angle-embedding
-layer ($R_Y$ rotations), applies $n_l = 2$ layers of \texttt{BasicEntanglerLayers},
-measures $\langle Z_i \rangle$ expectations, and projects back to 768 dimensions
-with a learnable residual scale $\gamma = 0.1$:
+\textbf{The quantum ViT} adds a residual to the CLS token $\mathbf{h}$ after the last block,
 \[
 \mathbf{h}' = \mathbf{h} + \gamma \cdot W_\text{up}\, \mathcal{Q}(W_\text{down}\,\mathbf{h}),
 \]
-where $\mathcal{Q}$ denotes the quantum circuit.
-The orthogonality of \texttt{BasicEntanglerLayers} ensures the QONN output
-preserves the $\ell_2$ norm, preventing gradient amplification.
+where $\mathcal{Q}$ is a circuit with 4 qubits, angle embedding and two entangling layers, simulated in PennyLane~\citep{bergholm2018}.
+\textbf{The control ViT} replaces $\mathcal{Q}$ with an ordinary $4\times4$ linear layer and a $\tanh$. Everything else is identical.
+A quantum benefit requires the quantum ViT to beat this control.
 
-\paragraph{Auxiliary branch.}
-A two-layer MLP (input $\to$ 32 $\to$ 16 with ReLU and LayerNorm) encodes the
-5-dimensional diagnostic vector into a 16-dimensional embedding that is
-concatenated with the ViT CLS token before the final head.
+\subsection{Training and evaluation}
+\label{sec:training}
 
-\paragraph{Dual-task loss.}
-\[
-\mathcal{L} = \mathcal{L}_\text{cls} + \lambda_r \mathcal{L}_\text{reg},
-\]
-where $\mathcal{L}_\text{cls}$ is focal cross-entropy (addressing class
-imbalance) and $\mathcal{L}_\text{reg}$ is Huber loss on normalised transit
-parameter predictions (period, depth, duration).  The regression task prevents
-shortcut learning by forcing the model to reason about transit geometry.
+Networks are trained with AdamW and cross-entropy: the ViTs for up to 10 epochs with batch size 16 and learning rate $3\times10^{-5}$, and the CNN for up to 40 epochs with batch size 64 and learning rate $5\times10^{-4}$.
+The validation split selects the epoch and a threshold for 95\% recall.
+Each model is trained with three seeds and the probabilities are averaged.
+Intervals come from 2,000 bootstrap samples of whole stars.
+Before testing, we fixed the rule for the recommended model: the simplest one within 0.005 validation PR-AUC of the best.
 
-\subsection{Adaptive Quantum Conformal Prediction}
+\subsection{Conformal prediction}
 \label{sec:uq}
 
-We adopt AQCP~\citep{aqcp2025} to construct prediction sets with finite-sample
-coverage guarantees that account for quantum shot noise.
-
-\paragraph{Shot noise simulation.}
-Quantum hardware introduces stochasticity: a circuit run with $n_\text{shots}$
-measurements yields an empirical probability $\hat{p}_y$ with standard deviation
-$\sigma_y = \sqrt{p_y(1-p_y)/n_\text{shots}}$ (CLT approximation).
-We simulate $n_\text{shots}$ shots by sampling
-$\hat{p} \sim \mathcal{N}(\mu, \text{diag}(\sigma^2))$ and renormalising.
-
-\paragraph{Adaptive nonconformity score.}
-\[
-s(x, y) = (1 - \mu_y) + \lambda \sigma_y,
-\]
-where $\mu_y$ is the mean softmax probability for class $y$ over shots,
-$\sigma_y$ is the corresponding shot-noise standard deviation, and $\lambda$
-controls the penalty for uncertain predictions.
-
-\paragraph{Calibration and prediction sets.}
-A held-out calibration set $\{(x_i, y_i)\}_{i=1}^n$ defines the threshold:
-\[
-\hat{q} = \text{Quantile}\!\left(\{s(x_i, y_i)\}_{i=1}^n,\,
-           \frac{\lceil (n+1)(1-\alpha) \rceil}{n}\right).
-\]
-At test time, the prediction set is $\mathcal{C}(x) = \{y : s(x,y) \le \hat{q}\}$.
-By the standard conformal guarantee, $\Pr(y \in \mathcal{C}(x)) \ge 1 - \alpha$.
-Samples with $|\mathcal{C}(x)| > 1$ are flagged as ``uncertain'' and withheld
-from the automated pipeline for expert review.
-
-\subsection{Attention-to-Lightcurve Mapping}
-\label{sec:interp}
-
-We extract the CLS$\to$patch attention from the last ViT block, averaged
-over all 12 heads, and reshape from 196-dimensional to a $14 \times 14$ spatial
-map.  Since each RP cell $(i,j)$ encodes the time pair $(t_i, t_j)$, summing
-over columns yields a 1D attention profile over time:
-\[
-a_i = \sum_{j=1}^{14} A_{ij}, \qquad \tilde{a}_i = a_i / \textstyle\sum_k a_k.
-\]
-
-We test whether $\tilde{a}$ correlates with a binary ingress/egress
-indicator $\mathbf{b}$ (equal to 1 in the ingress and egress windows, 0
-elsewhere) using Spearman's $\rho$.
-Significance is assessed via a permutation test ($n_\text{perm} = 1000$) to
-avoid distributional assumptions.
-For quantum-vs-classical comparison we apply a two-sample Mann-Whitney U test
-on the flattened attention weight distributions.
+For each class $y$, the score of a calibration signal is $1-p_y(x)$, and $\hat{q}_y$ is its $\lceil(n_y+1)(1-\alpha)\rceil/n_y$ quantile.
+The prediction set is $\mathcal{C}(x)=\{y : 1-p_y(x)\le\hat{q}_y\}$, with $\alpha=0.10$.
+The guarantee is marginal and assumes that calibration and test signals are exchangeable.
+Signals with both labels or neither are passed to a person.
 
 %% ─────────────────────────────────────────────────────────────────────────────
-\section{Experiments}
+\section{Results}
 \label{sec:experiments}
 
-\subsection{Dataset and Setup}
-
-\paragraph{Data.}
-We use the Kepler DR25 KOI catalog~\citep{thompson2018} accessed via the NASA
-Exoplanet Archive TAP service.
-We use light curves derived from Kepler long-cadence pixel data processed by
-the Kepler Science Processing Pipeline~\citep{jenkins2010pipeline,jenkins2010lc}.
-After filtering to CONFIRMED and FALSE POSITIVE dispositions,
-7,585 KOIs are split stratified 70/15/15 into train/val/test sets,
-preserving the 1.8:1 FP-to-planet class ratio.
-Class weights are applied to the focal loss to compensate for imbalance.
-
-\paragraph{Training.}
-The classical ViT baseline and quantum variants are trained with Adam
-($\text{lr} = 1 \times 10^{-4}$ for the classical head,
-$5 \times 10^{-5}$ for quantum components), batch size 16, for 30 epochs with
-a stratified 70/15/15 train/val/test split.
-Quantum circuits use 4 qubits, 2 layers, and \texttt{default.qubit} via
-PennyLane~\citep{bergholm2018} with backpropagation-compatible automatic
-differentiation.
-
-\paragraph{Baselines.}
-We compare against: (1) Shallue \& Vanderburg 2018 1D CNN~\citep{shallue2018};
-(2) Choudhary 2025 ViT+RP~\citep{choudhary2025};
-(3) ExoMiner++~\citep{exominerplusplus2025}.
-For (1) and (2), published numbers are used; for (3), we report the
-recall published in the paper (no public model weights available).
-
-\subsection{Classification Results}
+\subsection{Kepler}
 
 \begin{table}[t]
   \centering
-  \caption{Transit vetting performance on Kepler DR25 test set.
-  $\dagger$ = published results; $\ddagger$ = our reproduction;
-  \textbf{bold} = best on each metric.
-  Single-split evaluation on held-out test set.}
+  \caption{Kepler test set (1,138 signals, 413 planets). Recall, precision and false positive rate (FPR) in percent, at the threshold set on validation stars.}
   \label{tab:classification}
-  \small
-  \begin{tabular}{lcccccc}
-    \toprule
-    \textbf{Model} & \textbf{Params} & \textbf{Recall} & \textbf{Precision} & \textbf{F1} & \textbf{AUC} & \textbf{UQ} \\
-    \midrule
-    Shallue 2018 1D-CNN$^\dagger$          & $\sim$100K  & 90.0 & 90.0 & 90.0 & ---   & None \\
-    Choudhary 2025 ViT+RP$^\dagger$        & $\sim$86M   & 89.5 & 85.1 & 87.2 & ---   & None \\
-    ExoMiner++$^\dagger$                   & $\sim$1M    & 93.6 & ---  & ---  & ---   & None \\
-    \midrule
-    Ours: Classical head                   & 86M         & 87.1 & 52.6 & 65.6 & 0.60 & None \\
-    Ours: QONN attention (primary)         & 86M+Q       & \textbf{91.2} & 51.4 & \textbf{65.7} & 0.60 & AQCP \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-Table~\ref{tab:classification} compares both variants.
-The dual-channel RP+GADF input with auxiliary diagnostics consistently
-improves over single-representation baselines.
-The QONN attention variant outperforms the classical head on
-recall (+4.1\%) while providing calibrated uncertainty via AQCP.
-For transit vetting, recall is the primary operational objective: a missed
-planet cannot be recovered by downstream follow-up, whereas a false positive
-is eventually rejected by radial-velocity confirmation.
-The QONN variant's higher recall is therefore the decisive advantage; the
-lower precision reflects its more permissive operating threshold (0.35 vs.\
-0.40) and is directly managed by AQCP abstention.
-
-\subsection{Calibration and Abstention}
-
-\begin{table}[t]
-  \centering
-  \caption{Calibration and abstention results ($\alpha = 0.10$, $n_\text{shots}=20$).
-  ECE = Expected Calibration Error (10 bins).
-  Empirical coverage target: $1-\alpha = 90\%$.
-  Abstention rate = fraction of test samples with $|\mathcal{C}(x)| > 1$.}
-  \label{tab:calibration}
   \small
   \begin{tabular}{lcccc}
     \toprule
-    \textbf{Model} & \textbf{ECE} $\downarrow$ & \textbf{Coverage} $\uparrow$ & \textbf{Abstention} & \textbf{FPR Reduction} \\
+    \textbf{Model} & \textbf{PR-AUC (95\% interval)} & \textbf{Recall} & \textbf{Precision} & \textbf{FPR} \\
     \midrule
-    Classical softmax (uncalibrated)  & 0.018 & N/A    & 0\%    & 0\% \\
-    Classical + AQCP ($\alpha=0.10$)  & 0.018 & 91.0\% & 60.3\% & 68.0\% \\
-    QONN + AQCP ($\lambda=1$, ours)   & \textbf{0.046} & \textbf{88.3\%} & 54.3\% & \textbf{56.0\%} \\
+    Boosted trees & 0.988 (0.981--0.995) & 93.5 & 96.0 & 2.2 \\
+    1D CNN & 0.992 (0.987--0.996) & 95.2 & 97.0 & 1.7 \\
+    Trees + CNN average & 0.993 (0.988--0.996) & 93.5 & 97.0 & 1.7 \\
+    ViT & 0.974 (0.964--0.983) & 94.4 & 85.3 & 9.2 \\
+    ViT + quantum layer & 0.976 (0.967--0.984) & 94.4 & 85.7 & 9.0 \\
+    ViT + ordinary layer & 0.976 (0.966--0.984) & 95.6 & 85.3 & 9.4 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:calibration} summarises calibration performance.
-Both models achieve valid empirical coverage under AQCP
-($\geq 88.3\%$ for QONN, $\geq 91.0\%$ for classical), confirming the
-finite-sample theoretical guarantee.
-The QONN model withholds 54\% of test samples as uncertain,
-reducing false-positive rate among confident predictions by 56\% relative
-to the uncalibrated baseline.
-Catalog builders can therefore operate at high precision on the confident
-subset while routing uncertain cases to spectroscopic follow-up.
+Table~\ref{tab:classification} shows the results.
+Boosted trees are the recommended model under the rule of Section~\ref{sec:training}.
+The plain ViT is worse than the trees by 0.014 PR-AUC (95\% interval 0.007 to 0.023).
 
-\begin{figure}[t]
-  \centering
-  \begin{subfigure}[b]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\textwidth]{figures/calibration_curve.png}
-    \caption{Coverage vs.\ target $1-\alpha$.}
-    \label{fig:calibration}
-  \end{subfigure}
-  \hfill
-  \begin{subfigure}[b]{0.48\textwidth}
-    \centering
-    \includegraphics[width=\textwidth]{figures/abstention_curve.png}
-    \caption{FPR vs.\ abstention rate.}
-    \label{fig:abstention}
-  \end{subfigure}
-  \caption{AQCP calibration diagnostics.
-  \emph{Left}: Empirical coverage closely tracks the $1-\alpha$ diagonal,
-  validating the finite-sample guarantee.
-  \emph{Right}: As abstention rate increases, confident FPR decreases
-  monotonically; the operating point at 90\% coverage achieves a
-  56\% FPR reduction (QONN+AQCP) and 68\% FPR reduction (Classical+AQCP).}
-  \label{fig:uq}
-\end{figure}
+\paragraph{Quantum layer.}
+The PR-AUC difference between the quantum ViT and the control is +0.0003 (95\% interval -0.0022 to +0.0026).
+Against the plain ViT it is +0.0022 (95\% interval +0.0001 to +0.0047).
+The small gain over the plain ViT is matched by an ordinary layer, so it is not evidence for a quantum effect.
 
-\subsection{Interpretability: Attention-to-Lightcurve Analysis}
+\paragraph{Checks for shortcuts.}
+Training the trees on shuffled labels gives a PR-AUC of 0.367, equal to chance.
+No single feature exceeds 0.62 on validation stars.
+Without 236 test signals whose period and epoch match a training or validation signal on another star, the PR-AUC of the trees is 0.990.
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\textwidth]{figures/attention_lightcurve_3x3.png}
-  \caption{1D attention profiles (coloured fill) overlaid on the RP row-sum
-  proxy (dashed) for 3 confirmed planets (top row) and 3 false positives
-  (bottom row).  Attention patterns are shown for qualitative comparison;
-  statistical ingress/egress alignment was not significant at the current
-  training scale (Spearman $\rho = 0.00$, 0/20 planets, $p > 0.05$).}
-  \label{fig:attention_lc}
-\end{figure}
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\textwidth]{figures/attention_comparison_3x3.png}
-  \caption{Quantum (left) vs.\ classical (right) attention maps for the same
-  samples.  Quantum attention is more focused (lower entropy:
-  $H_Q = 4.24 \pm 0.21$ vs.\ $H_C = 5.27 \pm 0.004$).
-  Mann-Whitney U: $p < 0.001$ (40/40 samples significantly different).}
-  \label{fig:attention_comp}
-\end{figure}
-
-\paragraph{Ingress/egress correlation.}
-We analysed the 1D attention profile for the first 20 confirmed planets in the
-test set, correlating each profile with a binary ingress/egress indicator
-centred at the known mid-transit time.
-0/20 correlations were significant at $p < 0.05$ (permutation test),
-with mean Spearman $\rho = 0.00 \pm 0.00$.
-This indicates that QONN attention at the current training scale does not
-preferentially align with ingress/egress features---a limitation we discuss below.
-Figure~\ref{fig:attention_lc} illustrates representative cases.
-
-\paragraph{Quantum vs.\ classical attention.}
-A two-sample Mann-Whitney U test comparing the distributions of attention
-weights from the QONN and classical models across 40 test samples yields
-Mann-Whitney $p < 0.001$ across all 40 test samples.
-Quantum attention is significantly \emph{more focused} than classical,
-with entropy $H_Q = 4.24$ vs.\ $H_C = 5.27$.
-This indicates that QONN layers introduce a statistically distinct attention
-pattern---whether this is a feature or a limitation depends on which class
-(planets vs.\ FPs) benefits, which Table~\ref{tab:classification} and
-Figure~\ref{fig:attention_comp} illuminate.
-
-\subsection{Ablation Study}
+\subsection{Calibration and abstention}
 
 \begin{table}[t]
   \centering
-  \caption{Ablation of input representation and quantum components.
-  ``2ch'' = dual-channel RP+GADF; ``aux'' = auxiliary diagnostics branch;
-  ``QONN'' = quantum residual; ``AQCP'' = conformal prediction.}
-  \label{tab:ablation}
+  \caption{Conformal prediction on the Kepler test set, target coverage 90\%. Values in percent, except the expected calibration error (ECE). Both FPR columns use the more likely label.}
+  \label{tab:calibration}
   \small
-  \begin{tabular}{lcccccc}
+  \begin{tabular}{lccccc}
     \toprule
-    \textbf{Config} & 2ch & aux & QONN & AQCP & Recall & F1 \\
+    \textbf{Model} & \textbf{ECE} & \textbf{Coverage} & \textbf{Abstained} & \textbf{FPR, all} & \textbf{FPR, confident} \\
     \midrule
-    ViT + RP only      & \ding{55} & \ding{55} & \ding{55} & \ding{55} & --- & --- \\
-    ViT + 2ch          & \ding{51} & \ding{55} & \ding{55} & \ding{55} & --- & --- \\
-    ViT + 2ch + aux    & \ding{51} & \ding{51} & \ding{55} & \ding{55} & 87.1 & 65.6 \\
-    + QONN (no AQCP)   & \ding{51} & \ding{51} & \ding{51} & \ding{55} & 91.2 & 65.7 \\
-    + QONN + AQCP (full) & \ding{51} & \ding{51} & \ding{51} & \ding{51} & 76.8 & --- \\
+    Boosted trees & 0.024 & 89.0 & 9.9 & 2.5 & 0.9 \\
+    1D CNN & 0.012 & 87.9 & 11.4 & 2.6 & 0.5 \\
+    Trees + CNN average & 0.015 & 87.1 & 12.4 & 2.6 & 0.3 \\
+    ViT & 0.036 & 89.5 & 6.2 & 7.7 & 3.8 \\
+    ViT + quantum layer & 0.044 & 88.9 & 6.9 & 6.5 & 4.0 \\
+    ViT + ordinary layer & 0.033 & 89.7 & 5.8 & 7.6 & 5.0 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:ablation} shows incremental gains from each component.
-The QONN residual adds +4.1\% recall over the classical head, and
-AQCP reduces FPR by 56\% on the confident prediction subset without changing recall.
-Rows 1--2 (RP-only, 2ch without aux) require additional training runs and are deferred to future work.
+Table~\ref{tab:calibration} shows coverage near the target for most models.
+The CNN and the trees + CNN average have 95\% intervals whose upper ends, 89.7\% and 89.0\%, lie below 90\%.
+These intervals do not include the variation from the finite calibration set.
 
-%% ─────────────────────────────────────────────────────────────────────────────
-\section{Future Work: TESS Screening}
+\subsection{TESS without retraining}
 \label{sec:tess}
 
-The QViT-Exo pipeline is designed to extend directly to unvetted TESS TOIs from
-sectors 70--83 (April 2024--May 2025).
-The full inference stack---light-curve download via \texttt{lightkurve},
-RP+GADF generation, auxiliary feature extraction, and AQCP uncertainty
-quantification---is implemented in \texttt{scripts/run\_tess\_search.py}.
-We defer execution to follow-up work for two reasons.
-First, the Kepler$\to$TESS domain shift (different cadence, aperture, and noise
-floor) warrants fine-tuning on TESS-native data before deploying at scale.
-Second, candidate validation requires spectroscopic follow-up that is outside
-the scope of this paper.
-We expect the combined confidence-plus-coherence filter
-($p_\text{planet} \ge 0.90$, attention coherence $\ge 0.15$) to yield a compact,
-high-purity candidate list suitable for prioritised ground-based follow-up.
+\begin{table}[t]
+  \centering
+  \caption{Kepler-trained models on 543 TESS signals (291 confirmed or known planets). Recall and FPR in percent, at the Kepler thresholds.}
+  \label{tab:tess}
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{Model} & \textbf{PR-AUC} & \textbf{ROC-AUC (95\% interval)} & \textbf{Recall} & \textbf{FPR} \\
+    \midrule
+    Boosted trees & 0.822 & 0.801 (0.764--0.838) & 56.4 & 13.5 \\
+    1D CNN & 0.856 & 0.843 (0.809--0.877) & 51.5 & 8.3 \\
+    Trees + CNN average & 0.850 & 0.832 (0.798--0.866) & 53.3 & 8.3 \\
+    ViT & 0.861 & 0.850 (0.816--0.881) & 73.5 & 22.2 \\
+    ViT + quantum layer & 0.863 & 0.853 (0.819--0.884) & 72.9 & 21.0 \\
+    ViT + ordinary layer & 0.867 & 0.857 (0.824--0.887) & 73.5 & 21.4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+We took TESS Objects of Interest with a follow-up disposition of confirmed planet, known planet or false positive, left out stars in the Kepler catalog, and used up to four TESS-SPOC sectors per star.
+Nothing was trained or tuned on these signals.
+Table~\ref{tab:tess} shows a large loss of performance.
+The ViTs transfer better than the trees, which depend on feature values that change with the instrument.
+The quantum ViT is again no better than the control.
+
+\subsection{Training on TESS}
+\label{sec:tess-trained}
+
+\begin{table}[t]
+  \centering
+  \caption{TESS-trained models on the same 543 signals. Recall and FPR in percent, at thresholds set for 95\% recall on TESS validation stars.}
+  \label{tab:tess-trained}
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{Model} & \textbf{PR-AUC} & \textbf{ROC-AUC (95\% interval)} & \textbf{Recall} & \textbf{FPR} \\
+    \midrule
+    Boosted trees & 0.935 & 0.929 (0.907--0.950) & 94.2 & 26.6 \\
+    1D CNN & 0.918 & 0.913 (0.886--0.937) & 90.4 & 28.6 \\
+    Trees + CNN average & 0.932 & 0.931 (0.907--0.951) & 93.8 & 29.8 \\
+    ViT & 0.897 & 0.899 (0.870--0.925) & 91.8 & 32.1 \\
+    ViT + quantum layer & 0.906 & 0.900 (0.873--0.924) & 91.4 & 32.1 \\
+    ViT + ordinary layer & 0.900 & 0.896 (0.868--0.921) & 92.4 & 32.9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+We kept these 543 signals for testing and used 1,221 other TESS signals for training, 256 for validation and 252 for calibration, after leaving out stars with another listed star within $120''$.
+Each model was trained both from scratch on TESS and starting from its Kepler version; validation PR-AUC chose the Kepler start for every model.
+Table~\ref{tab:tess-trained} shows that all models improve.
+The trees + CNN average is the recommended model on TESS under the rule of Section~\ref{sec:training}.
+The false positive rates remain between 27\% and 33\% at this recall, so accepted signals still need manual vetting.
+The quantum ViT differs from the control by $+0.004$ in ROC-AUC (95\% interval $-0.004$ to $+0.013$).
+
+\subsection{Blind recovery of known planets}
+\label{sec:blind}
+
+We ran the whole search on the test stars, using one sector of raw light curves per star and no catalog period, epoch or label.
+The steps are a transit search, light-curve checks, a pixel check that locates the dip with a difference image, and the trained model.
+Among 259 planets with at least two transits in the data, the search found 211 (81\%), 177 (68\%) passed the checks, and 173 (67\%) were also accepted by the TESS-trained trees + CNN average.
+Among 242 false positives the numbers are 195 (81\%), 81 (33\%) and 41 (17\%).
+
+With the original checks and the Kepler-trained boosted trees, the final numbers were 105 planets (41\%) and 22 false positives (9\%).
+That first run showed that the odd/even and centroid checks rejected real planets.
+We loosened them with limits tuned on training stars only, but the choice of these two checks came from the test stars, so the new numbers may be slightly optimistic.
+
+On 150 planets and 150 known neighbour cases not used in its development, the pixel check wrongly blamed a neighbour for 3 planets (2\%) and caught 64 neighbour cases (43\%).
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Limitations}
+\label{sec:limitations}
+
+Except in Section~\ref{sec:blind}, the period, epoch and duration are already known, so the results do not measure detection.
+Catalog labels were partly decided with diagnostics similar to our features, which may make this task easier than vetting new signals.
+Undecided candidates are excluded.
+The planet share in both test sets differs from that of a real search.
+The quantum circuit has 4 qubits and is simulated without noise, so the result does not rule out a benefit from other quantum designs.
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \section{Conclusion}
 \label{sec:conclusion}
 
-We presented QViT-Exo, a hybrid quantum-classical Vision Transformer for
-exoplanet transit vetting that simultaneously addresses interpretability and
-calibrated uncertainty---two properties that no existing automated vetting
-system provides.
-Key findings are:
-\begin{enumerate}
-  \item QONN-enhanced attention layers train stably (no barren plateaus observed
-  over 30 epochs with 4-qubit circuits) and produce statistically distinct
-  attention patterns relative to classical ViT.
-  \item Quantum attention is statistically more focused than classical ViT
-  (Mann-Whitney $p < 0.001$; entropy $H_Q=4.24$ vs.\ $H_C=5.27$), though
-  ingress/egress alignment was not significant at the current training scale---
-  a limitation that motivates longer fine-tuning on transit-specific features.
-  \item AQCP achieves valid marginal coverage ($\ge 88.3\%$) with ECE
-  $= 0.046$ (QONN) and $0.018$ (classical), enabling 56\% FPR reduction via selective abstention
-  with no loss in recall on retained predictions.
-  \item The full TESS screening pipeline is implemented and ready to deploy;
-  execution on sectors 70--83 is deferred pending domain-adapted fine-tuning.
-\end{enumerate}
-
-\paragraph{Limitations.}
-The quantum circuits are simulated on classical hardware via PennyLane;
-real qubit implementations will introduce shot noise beyond the CLT
-approximation used here.
-Ingress/egress attention alignment was not statistically significant at the
-current training scale, suggesting that longer fine-tuning or larger datasets
-are needed to recover transit-specific attention.
-Future work includes TESS domain-adapted fine-tuning and evaluation on
-real quantum hardware.
-
-\paragraph{Broader impact.}
-The methods presented here (calibrated uncertainty + interpretable attention for
-2D time-series representations) are domain-agnostic and may benefit
-time-series classification in medicine, finance, and climate science.
+With star-disjoint data and a matched control, a simulated 4-qubit residual layer does not improve a ViT for transit vetting.
+Gradient boosting on 18 measured features is simpler and more accurate on Kepler.
+Kepler-trained models transfer poorly to TESS, and training on TESS signals recovers much of the loss.
+The main direction for future work is to reduce the false positives that still pass on TESS.
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \section*{Acknowledgments}

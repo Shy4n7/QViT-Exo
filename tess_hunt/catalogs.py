@@ -1,29 +1,50 @@
 """Known-object lists: TOIs, CTOIs (ExoFOP) and confirmed planets (NASA archive).
 
-Downloaded once and cached as CSV. If you cannot reach a site, download the
+Cached as CSV and refreshed when older than a day. If you cannot reach a site, download the
 file by hand and pass its path.
 """
 from __future__ import annotations
 
-import io
+import logging
+import os
+import threading
+import time
 import urllib.request
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+log = logging.getLogger(__name__)
+MAX_AGE_S = 24 * 3600  # new TOIs are published daily
 TOI_URL = "https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=csv"
 CTOI_URL = "https://exofop.ipac.caltech.edu/tess/download_ctoi.php?sort=ctoi&output=csv"
 PS_URL = ("https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query="
           "select+pl_name,tic_id,ra,dec,pl_orbper+from+pscomppars&format=csv")
 
 
+def write_atomic(path, content):
+    """Write beside the target and rename, so an interrupted save never leaves half a file."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_bytes(content)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _get(url, path):
     path = Path(path)
-    if not path.exists():
+    if not path.exists() or time.time() - path.stat().st_mtime > MAX_AGE_S:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(url, timeout=120) as r:
-            path.write_bytes(r.read())
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                write_atomic(path, r.read())
+        except OSError as e:
+            if not path.exists():
+                raise
+            log.warning("could not refresh %s (%s); using the copy from %s", path, e,
+                        time.strftime("%Y-%m-%d", time.localtime(path.stat().st_mtime)))
     return pd.read_csv(path, comment="#", low_memory=False)
 
 
