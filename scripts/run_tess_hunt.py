@@ -30,6 +30,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from tess_hunt.binaries import add_lists
 from tess_hunt.catalogs import KnownObjects
+from tess_hunt.folded import save_folded
 from tess_hunt.mast_fast import (candidate_stars, choose, download, products, stars_from_sector,
                                  with_more_sectors)
 from tess_hunt.neighbours import add_neighbour_check
@@ -151,6 +152,8 @@ def main():
                            "failed": ";".join(k for k, v in checks.items() if not v[0]),
                            "chk_dip_on_target": checks["dip_on_target"][1]}
                 rows.append(row)
+                if row["passed"]:
+                    save_folded(out / "folded", star, files[star["tic"]][star["sector"]], sig, t, flat)
                 if row["passed"] or row["snr"] >= 10:
                     plot_signal(out / "plots" / f"TIC{star['tic']}_s{star['sector']}_P{sig.period:.3f}.png",
                                 star, sig, t, f, flat, pgram, checks)

@@ -126,6 +126,8 @@ The hunt sorts what it accepts into two lists. "Strong" candidates have a model 
 
 Retraining the boosted trees with the Gaia values was tried on validation and calibration stars. It was not clearly better than this simple rule, so the rule was kept.
 
+`scripts/run_triceratops.py` asks a second opinion about the final candidates from [TRICERATOPS](https://github.com/stevengiacalone/triceratops), which calculates how likely a false positive is from the shape of the dip and the stars nearby. It needs its own Python environment (see the script). On 8 known planets and 8 false positives it called 3 planets likely and left 5 unclear, and it flagged 6 false positives and left 2 unclear. Its answer varies from run to run, so the script reports a mean. It is information only: "likely a planet" is not a confirmation.
+
 `run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them. No new planet has been found.
 
 ### Conformal prediction sets on Kepler (90% target)
