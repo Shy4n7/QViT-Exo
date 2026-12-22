@@ -23,13 +23,13 @@ BATCH = 25
 ATTEMPTS = 3
 
 
-def fetch_neighbours(stars: pd.DataFrame) -> pd.DataFrame:
-    """stars: tic, ra, dec. Returns target, neighbour, distance (arcsec) and Tmag, the target itself included."""
+def cone_search(stars: pd.DataFrame, catalog: str, columns: list[str], radius_arcsec: float) -> pd.DataFrame:
+    """stars: tic, ra, dec. Every catalogue entry near one of them, with the star's tic as "target"."""
     import astropy.units as u
     from astropy.coordinates import SkyCoord
     from astroquery.vizier import Vizier
 
-    vizier = Vizier(columns=["TIC", "Tmag", "Disp", "_r"], row_limit=-1, timeout=180)
+    vizier = Vizier(columns=columns, row_limit=-1, timeout=180)
     vizier.VIZIER_SERVER = SERVER
     tables = []
     for start in range(0, len(stars), BATCH):
@@ -37,23 +37,28 @@ def fetch_neighbours(stars: pd.DataFrame) -> pd.DataFrame:
         where = SkyCoord(part["ra"].to_numpy() * u.deg, part["dec"].to_numpy() * u.deg)
         for attempt in range(ATTEMPTS):
             try:
-                found = vizier.query_region(where, radius=RADIUS_ARCSEC * u.arcsec, catalog=CATALOG)
+                found = vizier.query_region(where, radius=radius_arcsec * u.arcsec, catalog=catalog)
                 break
             except Exception as e:
-                log.warning("neighbour query failed: %s", e)
+                log.warning("%s query failed: %s", catalog, e)
                 if attempt == ATTEMPTS - 1:
                     raise
                 clock.sleep(5 * (attempt + 1))
-        if not found:
-            continue
-        table = found[0].to_pandas()
-        real = ~table["Disp"].astype(str).str.strip().isin(["DUPLICATE", "ARTIFACT"])
-        table = table[real | table["TIC"].astype("int64").isin(part["tic"])]
-        tables.append(pd.DataFrame({"target": part["tic"].to_numpy()[table["_q"].to_numpy(int) - 1], "neighbour": table["TIC"].astype("int64"),
-                                    "distance": table["_r"].astype(float), "tmag": pd.to_numeric(table["Tmag"], errors="coerce")}))
+        if found:
+            table = found[0].to_pandas()
+            tables.append(table.assign(target=part["tic"].to_numpy()[table["_q"].to_numpy(int) - 1]))
     if not tables:
-        raise LookupError("no stars found")
+        raise LookupError(f"no stars found in {catalog}")
     return pd.concat(tables, ignore_index=True)
+
+
+def fetch_neighbours(stars: pd.DataFrame) -> pd.DataFrame:
+    """stars: tic, ra, dec. Returns target, neighbour, distance (arcsec) and tmag, the target itself included."""
+    table = cone_search(stars, CATALOG, ["TIC", "Tmag", "Disp", "_r"], RADIUS_ARCSEC)
+    real = ~table["Disp"].astype(str).str.strip().isin(["DUPLICATE", "ARTIFACT"])
+    table = table[real | table["TIC"].astype("int64").isin(stars["tic"])]
+    return pd.DataFrame({"target": table["target"], "neighbour": table["TIC"].astype("int64"), "distance": table["_r"].astype(float),
+                         "tmag": pd.to_numeric(table["Tmag"], errors="coerce")}).reset_index(drop=True)
 
 
 def deepest_neighbour_dip(target: int, field: pd.DataFrame) -> float:

@@ -117,6 +117,15 @@ The pixel check compares images in and out of transit to see whether the dip com
 
 For signals that pass everything, the hunt also reports whether a neighbouring star can be ruled out: even if the neighbour vanished completely, the dip would be shallower than the one seen. On the test stars this cleared 90 of 291 planets (31%), and wrongly cleared 3 of 85 known neighbour cases (4%). It is information only and rejects nothing, because most real planets cannot be cleared this way.
 
+The hunt sorts what it accepts into two lists. "Strong" candidates have a model score of at least 0.4 and no sign in Gaia DR3 that the star is really two stars (a wobble, a changing velocity, or an entry as a double star). The rest is "worth a look", including everything the models or Gaia know nothing about. The Gaia limits were chosen on training stars and the score on validation and calibration stars. In the blind test:
+
+| | Planets (293) | False positives (253) |
+|---|---|---|
+| Accepted | 214 (73%) | 42 (17%) |
+| On the strong list | 202 (69%) | 17 (7%) |
+
+Retraining the boosted trees with the Gaia values was tried on validation and calibration stars. It was not clearly better than this simple rule, so the rule was kept.
+
 `run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them. No new planet has been found.
 
 ### Conformal prediction sets on Kepler (90% target)
