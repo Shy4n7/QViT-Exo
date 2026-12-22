@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from check_pixels_tess import nearest_sectors
-from run_tess_benchmark import choose_tois, load_inputs, score
+from run_tess_benchmark import choose_tois, score_signals
 from tess_hunt.mast_fast import read_lc
 from tess_hunt.pipeline import process
 from tess_hunt.pixels import pixel_check
@@ -131,15 +131,11 @@ def main() -> None:
     signals["pixel"] = pd.Series(verdicts, index=passed.index)
     signals["candidate"] = signals["passed_checks"] & (signals["pixel"] != "off_target")
 
-    usable = signals[signals["period"].notna()].copy()
-    usable["row"] = usable.index
-    done = {name: [] for name in MODEL_SETS}
-    for rank, group in usable.groupby("rank"):  # load_inputs takes one signal per star
-        rows, inputs = load_inputs(group, {r.tic: [r.path] for r in group.itertuples()}, a.workers)
-        for name, (models, _) in MODEL_SETS.items():
-            done[name].append(pd.DataFrame(score(inputs, models, [0, 1, 2]), index=rows["row"]))
+    usable = signals[signals["period"].notna()]
+    done = score_signals(usable, {r.tic: [r.path] for r in usable.itertuples()},
+                         {name: models for name, (models, _) in MODEL_SETS.items()}, a.workers)
     for name, (_, results) in MODEL_SETS.items():
-        arms, scores = json.loads(results.read_text())["arms"], pd.concat(done[name])
+        arms, scores = json.loads(results.read_text())["arms"], done[name]
         for arm in SHOWN_MODELS:
             threshold = arms[arm].get("ensemble", arms[arm])["threshold"]
             signals[f"{name}_{arm}"] = scores[arm] >= threshold

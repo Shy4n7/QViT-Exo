@@ -8,7 +8,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867287.svg)](https://doi.org/10.5281/zenodo.21867287)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-254-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-255-brightgreen)](tests/)
 ![PyTorch](https://img.shields.io/badge/PyTorch-ViT--B%2F16-EE4C2C)
 ![PennyLane](https://img.shields.io/badge/PennyLane-QONN-6C3FB5)
 
@@ -86,7 +86,7 @@ More planets are kept, and more false positives get through. Two checks (odd/eve
 
 The pixel check compares images in and out of transit to see whether the dip comes from a neighbouring star. On 150 planets and 150 known neighbour cases it had not been tuned on, it blamed a neighbour for 3 planets (2%) and caught 64 neighbour cases (43%). Passing it does not prove that the dip is on the target.
 
-`run_tess_hunt.py` applies the checks and the pixel check, but not the trained models. No new planet has been found.
+`run_tess_hunt.py` applies the checks and the pixel check, then the TESS-trained trees + CNN average if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them. No new planet has been found.
 
 ### Conformal prediction sets on Kepler (90% target)
 
@@ -146,7 +146,7 @@ src/uq/                  conformal prediction and calibration
 src/interpretability/    attention analysis
 tess_hunt/               TESS search: download, detection, vetting
 scripts/                 the commands above
-tests/                   254 tests, run with: pytest tests/
+tests/                   255 tests, run with: pytest tests/
 paper/                   paper source
 ```
 
