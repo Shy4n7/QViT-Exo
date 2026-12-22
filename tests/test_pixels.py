@@ -31,3 +31,49 @@ def test_one_unrelated_eclipse_during_a_transit_does_not_blame_the_neighbour():
     eclipse = np.abs(time - (T0 + 2 * PERIOD)) < DURATION
     cube -= 400 * eclipse[:, None, None] * np.exp(-0.5 * ((xs - 10.0) ** 2 + (ys - 8.5) ** 2) / PSF_SIGMA ** 2)
     assert locate(time, cube, TARGET, PERIOD, T0, DURATION)["verdict"] == "on_target"
+
+
+def test_cloud_reader_returns_the_right_pixels(monkeypatch):
+    from astropy.wcs import WCS
+
+    from tess_hunt import cloud_pixels as cloud
+
+    frames, columns, rows, first = 6, 40, 30, 100
+    stored = np.arange(rows * columns * frames * 2, dtype=">f4").reshape(rows, columns, frames, 2)
+    content = b"x" * first + stored.tobytes()
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype, wcs.wcs.crpix, wcs.wcs.cdelt = ["RA---TAN", "DEC--TAN"], [21.2, 11.4], [-0.005, 0.005]
+    wcs.wcs.crval = [50.0, 10.0]
+    cube = {"url": "u", "first": first, "planes": 2, "frames": frames, "columns": columns, "rows": rows, "wcs": wcs,
+            "time": np.arange(frames, dtype=float), "quality": np.array([0, 0, 1, 0, 0, 0])}
+    monkeypatch.setattr(cloud, "_cube", lambda *a: cube)
+    monkeypatch.setattr(cloud, "_piece", lambda url, start, end: content[start:end])
+    monkeypatch.setattr(cloud, "PIECE", 77)
+    time, flux, (x, y) = cloud.fetch_cutout(50.0, 10.0, 1, 1, 1, 5)
+    left, bottom = round(20.2 - 2.5), round(10.4 - 2.5)
+    assert time.tolist() == [0, 1, 3, 4, 5]
+    assert np.array_equal(flux[2], stored[bottom:bottom + 5, left:left + 5, 3, 0])
+    assert np.allclose([x, y], [20.2 - left, 10.4 - bottom])
+
+
+def test_cloud_reader_ignores_missing_distortion_terms(monkeypatch):
+    import io
+
+    from astropy.io import fits
+
+    from tess_hunt import cloud_pixels as cloud
+
+    n = 4
+    values = {"TSTART": np.arange(n, dtype=float), "TSTOP": np.arange(n) + 1.0, "CRVAL1": [np.nan, 50.0, 50.0, 50.0],
+              "CD1_1": np.full(n, 0.005), "A_5_0": np.full(n, np.nan)}
+    columns = [fits.Column(k, "D", array=v) for k, v in values.items()]
+    columns.append(fits.Column("DQUALITY", "J", array=[1, 0, 0, 0]))
+    hdus = [fits.PrimaryHDU(), fits.ImageHDU(np.zeros((3, 5, n, 2), dtype=np.float32)), fits.BinTableHDU.from_columns(columns)]
+    content = io.BytesIO()
+    fits.HDUList(hdus).writeto(content)
+    monkeypatch.setattr(cloud, "_piece", lambda url, start, end: content.getvalue()[start:end])
+    found = cloud._describe("u")
+    header = fits.Header.fromstring(found["wcs"])
+    assert "A_5_0" not in header and header["CRVAL1"] == 50.0
+    assert (found["frames"], found["columns"], found["rows"]) == (n, 5, 3)
+    assert found["time"].tolist() == [0.5, 1.5, 2.5, 3.5]

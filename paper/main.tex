@@ -53,6 +53,7 @@ We therefore find no benefit from the quantum layer.
 Class-conditional conformal prediction gives 89.0\% coverage at a 90\% target for the recommended model.
 Applied to 543 TESS signals without retraining, ROC-AUC falls to between 0.80 and 0.86; training on 1,221 other TESS signals raises it to between 0.90 and 0.93.
 In a blind search of single TESS sectors, the full pipeline recovers and accepts 67\% of known planets with at least two transits, and accepts 17\% of known false positives.
+Searching up to four sectors together raises the accepted planets from 173 to 203 of all 293, with 41 of 253 false positives accepted in both cases.
 These results replace those of earlier versions, which contained errors in data preparation and evaluation.
 \end{abstract}
 
@@ -305,6 +306,11 @@ Among 242 false positives the numbers are 195 (81\%), 81 (33\%) and 41 (17\%).
 With the original checks and the Kepler-trained boosted trees, the final numbers were 105 planets (41\%) and 22 false positives (9\%).
 That first run showed that the odd/even and centroid checks rejected real planets.
 We loosened them with limits tuned on training stars only, but the choice of these two checks came from the test stars, so the new numbers may be slightly optimistic.
+
+Searching up to four sectors per star together finds more planets.
+Counting all 293 planets and 253 false positives, whatever the number of transits in the data, the search found 256 planets instead of 212, 209 instead of 177 passed the checks, and 203 (69\%) instead of 173 (59\%) were also accepted by the model.
+For false positives the numbers are 216 instead of 195, 87 instead of 81, and 41 (16\%) in both cases.
+The settings of the longer search were chosen on training stars.
 
 On 150 planets and 150 known neighbour cases not used in its development, the pixel check wrongly blamed a neighbour for 3 planets (2\%) and caught 64 neighbour cases (43\%).
 

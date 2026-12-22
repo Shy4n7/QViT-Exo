@@ -12,6 +12,8 @@ import warnings
 
 import numpy as np
 
+from . import cloud_pixels
+
 log = logging.getLogger(__name__)
 
 CUTOUT = 15             # pixels, 21 arcsec each
@@ -47,13 +49,12 @@ def _spot_fits(image, noise):
     return np.where(dot > 0, dot ** 2 / norm, 0.0).reshape(len(GRID), len(GRID))
 
 
-def locate(time, cube, target_xy, period, t0, duration) -> dict:
-    """verdict is on_target, off_target or unclear; offset in pixels."""
-    unclear = {"verdict": "unclear", "offset": None, "detection": 0.0, "preference": 0.0}
+def difference_images(time, cube, period, t0, duration):
+    """(difference image, its noise, the same at other times, average image), or None if the data cannot tell."""
     ok = np.isfinite(time) & np.isfinite(cube).all(axis=(1, 2))
     time, cube = time[ok], cube[ok]
     if len(time) < 100:
-        return unclear
+        return None
     faint = np.median(cube, axis=0) <= np.percentile(np.median(cube, axis=0), 20)
     cube = cube - np.median(cube[:, faint], axis=1)[:, None, None]
     image = _difference(time, cube, period, t0, duration)
@@ -61,11 +62,18 @@ def locate(time, cube, target_xy, period, t0, duration) -> dict:
     shifts = np.linspace(1.5 * duration, period - 1.5 * duration, N_NULL)
     nulls = [n for n in (_difference(time, cube, period, t0 + s, duration, in_transit) for s in shifts) if n is not None]
     if image is None or len(nulls) < 5:
-        return unclear
+        return None
     noise = 1.4826 * np.median(np.abs(nulls - np.median(nulls, axis=0)), axis=0)
     noise = np.maximum(noise, 0.5 * np.median(noise))
-    if not (noise > 0).all():
-        return unclear
+    return (image, noise, nulls, np.median(cube, axis=0)) if (noise > 0).all() else None
+
+
+def locate(time, cube, target_xy, period, t0, duration) -> dict:
+    """verdict is on_target, off_target or unclear; offset in pixels."""
+    images = difference_images(time, cube, period, t0, duration)
+    if images is None:
+        return {"verdict": "unclear", "offset": None, "detection": 0.0, "preference": 0.0}
+    image, noise, nulls, _ = images
     gain = _spot_fits(image, noise)
     row, col = np.unravel_index(np.argmax(gain), gain.shape)
     tx, ty = target_xy
@@ -109,9 +117,19 @@ def fetch_cutout(ra, dec, sector):
         return (np.asarray(data["TIME"], float)[good], np.asarray(data["FLUX"], float)[good], (float(x), float(y)))
 
 
+def star_pixels(star):
+    """From the cloud copy when the camera is known, because it is much faster; otherwise from TESScut."""
+    if star.get("camera") and star.get("ccd"):
+        try:
+            return cloud_pixels.fetch_cutout(star["ra"], star["dec"], star["sector"], star["camera"], star["ccd"], CUTOUT)
+        except LookupError as e:
+            log.warning("not in the cloud copy: %s", e)
+    return fetch_cutout(star["ra"], star["dec"], star["sector"])
+
+
 def pixel_check(star, period, t0, duration) -> dict:
     try:
-        time, cube, target = fetch_cutout(star["ra"], star["dec"], star["sector"])
+        time, cube, target = star_pixels(star)
     except Exception as e:
         return {"verdict": "unclear", "offset": None, "detection": 0.0, "preference": 0.0, "error": str(e)[:120]}
     return locate(time, cube, target, period, t0, duration)
