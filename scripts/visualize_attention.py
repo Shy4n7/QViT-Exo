@@ -32,88 +32,17 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-import torch.nn.functional as F
 from torch.utils.data import DataLoader
-from torchvision.transforms import Resize, InterpolationMode
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.data.dataset import ExoplanetDataset
-from src.models.vit_model import ExoplanetViT
+from src.data.dataset import ExoplanetDataset, load_scaling, resize_for_vit
+from src.interpretability.attention_analysis import cls_attention_last_block, upsample_to
+from src.models.loading import load_vit_checkpoint
 
 _VIT_IMAGE_SIZE = 224
-_PATCH_SIZE = 16
-_N_PATCHES_SIDE = _VIT_IMAGE_SIZE // _PATCH_SIZE   # 14
-_N_PATCHES = _N_PATCHES_SIDE ** 2                   # 196
 _N_SAMPLES_PER_CLASS = 3
-
-
-# ---------------------------------------------------------------------------
-# Transform
-# ---------------------------------------------------------------------------
-
-class _ResizeTo224:
-    def __init__(self) -> None:
-        self._resize = Resize(
-            (_VIT_IMAGE_SIZE, _VIT_IMAGE_SIZE),
-            interpolation=InterpolationMode.BICUBIC,
-            antialias=True,
-        )
-
-    def __call__(self, x: torch.Tensor) -> torch.Tensor:
-        return self._resize(x)
-
-
-# ---------------------------------------------------------------------------
-# Attention extraction helpers
-# ---------------------------------------------------------------------------
-
-def _cls_attention_last_block(
-    attn_maps: dict[str, torch.Tensor],
-) -> torch.Tensor:
-    """Extract the CLS→patch attention from the last block, averaged over heads.
-
-    Parameters
-    ----------
-    attn_maps : dict[str, Tensor]
-        Output of ExoplanetViT.get_attention_maps().
-        Each value has shape (B, num_heads, seq_len, seq_len).
-
-    Returns
-    -------
-    Tensor  shape (B, 14, 14)
-        Spatial attention map in patch coordinates.
-    """
-    last_key = f"block_{max(int(k.split('_')[1]) for k in attn_maps)}"
-    attn = attn_maps[last_key]           # (B, heads, 197, 197)
-
-    # CLS token is position 0; patches are positions 1..196
-    cls_attn = attn[:, :, 0, 1:]        # (B, heads, 196)
-    cls_attn = cls_attn.mean(dim=1)      # (B, 196)  — average heads
-    cls_attn = cls_attn / (cls_attn.sum(dim=-1, keepdim=True) + 1e-8)  # normalise
-
-    return cls_attn.reshape(-1, _N_PATCHES_SIDE, _N_PATCHES_SIDE)  # (B, 14, 14)
-
-
-def _upsample_attention(
-    attn: torch.Tensor,
-    target_size: int,
-) -> np.ndarray:
-    """Bilinear upsample a (14, 14) attention map to (target_size, target_size).
-
-    Returns
-    -------
-    np.ndarray  shape (target_size, target_size), dtype float32
-    """
-    attn_4d = attn.unsqueeze(0).unsqueeze(0)   # (1, 1, 14, 14)
-    up = F.interpolate(
-        attn_4d,
-        size=(target_size, target_size),
-        mode="bilinear",
-        align_corners=False,
-    )
-    return up.squeeze().cpu().numpy()
 
 
 # ---------------------------------------------------------------------------
@@ -194,8 +123,8 @@ def _make_attention_figure(
             img_batch = img.unsqueeze(0)       # (1, 2, 224, 224)
             aux_batch = aux.unsqueeze(0)       # (1, 5)
             attn_maps = model.get_attention_maps(img_batch, aux_batch)
-            attn_14   = _cls_attention_last_block(attn_maps)[0]   # (14, 14)
-            attn_up   = _upsample_attention(attn_14, target_size=_VIT_IMAGE_SIZE)
+            attn_14   = cls_attention_last_block(attn_maps)[0]   # (14, 14)
+            attn_up   = upsample_to(attn_14, _VIT_IMAGE_SIZE)
 
             # ── Original image (RP channel, channel 0) at 224×224 ─
             rp_channel = img[0].cpu().numpy()   # (224, 224)
@@ -291,19 +220,17 @@ def main() -> None:
 
     # ── Load model ───────────────────────────────────────────────────
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = ExoplanetViT(pretrained=False, regression_head=True)
-    state = torch.load(args.checkpoint, map_location=device, weights_only=True)
-    model.load_state_dict(state)
+    model = load_vit_checkpoint(args.checkpoint, "classical")
     model.to(device)
     model.eval()
     print(f"Loaded checkpoint: {args.checkpoint}")
 
     # ── Load dataset ─────────────────────────────────────────────────
-    transform = _ResizeTo224()
     dataset = ExoplanetDataset(
         split_csv_path=args.csv,
         processed_dir=args.data_dir,
-        transform=transform,
+        transform=resize_for_vit,
+        scaling=load_scaling(args.checkpoint),
     )
     print(f"Dataset: {len(dataset)} samples")
 

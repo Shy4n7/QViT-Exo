@@ -23,14 +23,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
-from torchvision.transforms import InterpolationMode, Resize
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.data.dataset import ExoplanetDataset
-from src.models.vit_model import ExoplanetViT
-from src.models.quantum_vit import ExoplanetQuantumViT
+from src.data.dataset import ExoplanetDataset, load_scaling, resize_for_vit
+from src.data.views import LOCAL_BINS, LOCAL_HALF_WIDTH
+from src.models.loading import load_vit_checkpoint
 from src.interpretability.attention_analysis import (
     extract_attention_batch,
     attention_to_lightcurve_profile,
@@ -45,25 +44,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(levelname)-8s  %(
 logger = logging.getLogger(__name__)
 
 
-class _Resize224:
-    def __init__(self):
-        self._r = Resize((224, 224), interpolation=InterpolationMode.BICUBIC, antialias=True)
-    def __call__(self, x):
-        return self._r(x)
-
-
-def _load_quantum(path: str, mode: str = "qonn_attn") -> ExoplanetQuantumViT:
-    m = ExoplanetQuantumViT(quantum_mode=mode, pretrained=False, regression_head=True)
-    m.load_state_dict(torch.load(path, map_location="cpu", weights_only=False))
-    return m.eval()
-
-
-def _load_classical(path: str) -> ExoplanetViT:
-    m = ExoplanetViT(pretrained=False, regression_head=True)
-    m.load_state_dict(torch.load(path, map_location="cpu", weights_only=False))
-    return m.eval()
-
-
 # ---------------------------------------------------------------------------
 # Figure 1: attention overlaid on light curve (1-D profile)
 # ---------------------------------------------------------------------------
@@ -74,7 +54,9 @@ def _plot_attention_lightcurve(
     n_per_class: int = 3,
 ) -> None:
     """2-row × 3-col: top row planets, bottom row FPs.
-    Each panel: light curve (RP row-sum proxy) + attention profile overlay.
+    Each panel: folded light curve around the transit + attention per time step.
+    The image stacks the zoom and the whole orbit, and one patch covers both, so
+    attention at a time step cannot be split between the two.
     """
     planets = [i for i, l in enumerate(data["labels"]) if l == 1][:n_per_class]
     fps     = [i for i, l in enumerate(data["labels"]) if l == 0][:n_per_class]
@@ -87,20 +69,17 @@ def _plot_attention_lightcurve(
     for row, (indices, label) in enumerate([(planets, 1), (fps, 0)]):
         for col, idx in enumerate(indices):
             ax   = axes[row][col]
-            a2d  = data["attention_2d"][idx]       # (14, 14)
             prof = data["profile_1d"][idx]         # (14,)
-            t    = np.linspace(0, 1, len(prof))
+            t    = (np.arange(len(prof)) + 0.5) / len(prof)
+            curve = data["zoom_curve"][idx]
 
-            # RP row-sum as a proxy for phase-folded flux shape
-            rp_proxy = a2d.sum(axis=1)
-            rp_proxy = (rp_proxy - rp_proxy.min()) / (rp_proxy.max() - rp_proxy.min() + 1e-8)
 
             ax2 = ax.twinx()
             ax.fill_between(t, prof, alpha=0.4, color=colours[label], label="Attention")
             ax.plot(t, prof, color=colours[label], lw=1.5)
-            ax2.plot(t, rp_proxy, "k--", lw=1.2, alpha=0.6, label="RP proxy")
+            ax2.plot(np.linspace(0, 1, len(curve)), curve, "k", lw=1.0, alpha=0.7, label="Light curve")
 
-            ax.set_xlabel("Normalised time", fontsize=9)
+            ax.set_xlabel(f"Time ({2 * LOCAL_HALF_WIDTH:.0f} transit durations)", fontsize=9)
             if col == 0:
                 ax.set_ylabel(row_lbls[label], fontsize=10,
                               fontweight="bold", color=colours[label])
@@ -109,7 +88,7 @@ def _plot_attention_lightcurve(
 
     fig.suptitle(
         "Quantum ViT Attention Profile vs Light Curve\n"
-        "1-D attention (coloured) | RP row-sum proxy (dashed)",
+        "Attention (coloured) | folded light curve (black)",
         fontsize=12,
     )
     Path(save_path).parent.mkdir(parents=True, exist_ok=True)
@@ -183,10 +162,8 @@ def _run_statistics(q_data: dict, c_data: dict) -> str:
     for idx in planet_idx[:20]:  # first 20 planets
         prof = q_data["profile_1d"][idx]
         n    = len(prof)
-        # Synthetic transit params (mid=0.5, duration=0.15) — real values
-        # would come from KOI catalog; this demonstrates the method
-        ind  = ingress_egress_indicator(n, t_mid=0.5, duration=0.15)
-        r    = correlate_with_transit(prof, ind, n_permutations=200)
+        ind  = ingress_egress_indicator(n, t_mid=0.5, duration=1 / (2 * LOCAL_HALF_WIDTH))
+        r    = correlate_with_transit(prof, ind, n_permutations=1000)
         corr_results.append(r)
 
     sig   = sum(1 for r in corr_results if r.significant)
@@ -251,15 +228,15 @@ def main():
     res.mkdir(parents=True, exist_ok=True)
 
     logger.info("Loading models…")
-    q_model = _load_quantum(args.quantum_checkpoint, args.quantum_mode)
-    c_model = _load_classical(args.classical_checkpoint)
+    q_model = load_vit_checkpoint(args.quantum_checkpoint, "quantum", args.quantum_mode)
+    c_model = load_vit_checkpoint(args.classical_checkpoint, "classical")
 
-    ds = ExoplanetDataset(args.val_csv, args.data_dir, transform=_Resize224(), skip_missing=True)
-    loader = DataLoader(ds, batch_size=8, shuffle=False)
-
+    q_set, c_set = (ExoplanetDataset(args.val_csv, args.data_dir, resize_for_vit, True, load_scaling(c))
+                    for c in (args.quantum_checkpoint, args.classical_checkpoint))
     logger.info("Extracting attention maps (max %d samples)…", args.max_samples)
-    q_data = extract_attention_batch(q_model, loader, device, args.max_samples)
-    c_data = extract_attention_batch(c_model, loader, device, args.max_samples)
+    q_data, c_data = (extract_attention_batch(m, DataLoader(d, batch_size=8), device, args.max_samples)
+                      for m, d in ((q_model, q_set), (c_model, c_set)))
+    q_data["zoom_curve"] = [q_set.views(i)[1, :LOCAL_BINS] for i in range(len(q_data["labels"]))]
     logger.info("Quantum samples: %d | Classical samples: %d",
                 len(q_data["labels"]), len(c_data["labels"]))
 

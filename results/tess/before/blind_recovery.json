@@ -1,0 +1,58 @@
+{
+  "planets_all": {
+    "stars": 293,
+    "signal_found": 212,
+    "found_exact_period": 199,
+    "found_and_passes_all_checks": 135,
+    "found_and_boosted_trees_says_planet": 158,
+    "found_and_checks_and_boosted_trees": 105,
+    "found_and_cnn_says_planet": 139,
+    "found_and_checks_and_cnn": 94,
+    "found_and_trees_cnn_says_planet": 149,
+    "found_and_checks_and_trees_cnn": 98,
+    "found_and_vit_classical_says_planet": 185,
+    "found_and_checks_and_vit_classical": 120
+  },
+  "planets_at_least_2_transits": {
+    "stars": 259,
+    "signal_found": 211,
+    "found_exact_period": 199,
+    "found_and_passes_all_checks": 135,
+    "found_and_boosted_trees_says_planet": 157,
+    "found_and_checks_and_boosted_trees": 105,
+    "found_and_cnn_says_planet": 139,
+    "found_and_checks_and_cnn": 94,
+    "found_and_trees_cnn_says_planet": 149,
+    "found_and_checks_and_trees_cnn": 98,
+    "found_and_vit_classical_says_planet": 184,
+    "found_and_checks_and_vit_classical": 120
+  },
+  "false_positives_all": {
+    "stars": 253,
+    "signal_found": 195,
+    "found_exact_period": 165,
+    "found_and_passes_all_checks": 64,
+    "found_and_boosted_trees_says_planet": 31,
+    "found_and_checks_and_boosted_trees": 22,
+    "found_and_cnn_says_planet": 16,
+    "found_and_checks_and_cnn": 9,
+    "found_and_trees_cnn_says_planet": 18,
+    "found_and_checks_and_trees_cnn": 12,
+    "found_and_vit_classical_says_planet": 68,
+    "found_and_checks_and_vit_classical": 29
+  },
+  "false_positives_at_least_2_transits": {
+    "stars": 242,
+    "signal_found": 195,
+    "found_exact_period": 165,
+    "found_and_passes_all_checks": 64,
+    "found_and_boosted_trees_says_planet": 31,
+    "found_and_checks_and_boosted_trees": 22,
+    "found_and_cnn_says_planet": 16,
+    "found_and_checks_and_cnn": 9,
+    "found_and_trees_cnn_says_planet": 18,
+    "found_and_checks_and_trees_cnn": 12,
+    "found_and_vit_classical_says_planet": 68,
+    "found_and_checks_and_vit_classical": 29
+  }
+}

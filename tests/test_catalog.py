@@ -182,7 +182,11 @@ class TestCreateSplits:
     def test_create_splits_stratified_class_ratio(
         self, mock_koi_catalog: pd.DataFrame
     ) -> None:
-        """Each split preserves the original CONFIRMED / FALSE POSITIVE ratio (±20%)."""
+        """Each split preserves the original CONFIRMED / FALSE POSITIVE ratio (±5%)."""
+        mock_koi_catalog = pd.concat(
+            [mock_koi_catalog.assign(kepid=mock_koi_catalog["kepid"] + 100 * i) for i in range(20)],
+            ignore_index=True,
+        )
         original_ratio = (
             mock_koi_catalog["koi_disposition"].value_counts(normalize=True)
         )
@@ -195,7 +199,7 @@ class TestCreateSplits:
             for label in original_ratio.index:
                 if label in split_ratio.index:
                     diff = abs(split_ratio[label] - original_ratio[label])
-                    assert diff <= 0.20, (
+                    assert diff <= 0.05, (
                         f"{split_name} split ratio for {label} deviates by {diff:.2f}"
                     )
 

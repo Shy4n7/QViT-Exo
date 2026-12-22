@@ -73,6 +73,7 @@ def _make_vqc_layer(n_qubits: int, n_layers: int) -> qml.qnn.TorchLayer:
 
     @qml.qnode(dev, interface="torch", diff_method="backprop")
     def _circuit(inputs: torch.Tensor, weights: torch.Tensor) -> list:
+        inputs, weights = inputs.cpu(), weights.cpu()  # PennyLane 0.45 builds its state on the CPU
         qml.AngleEmbedding(inputs, wires=range(n_qubits), rotation="Y")
         qml.StronglyEntanglingLayers(weights, wires=range(n_qubits))
         return [qml.expval(qml.PauliZ(i)) for i in range(n_qubits)]
@@ -101,12 +102,19 @@ def _make_qonn_layer(n_qubits: int, n_layers: int) -> qml.qnn.TorchLayer:
 
     @qml.qnode(dev, interface="torch", diff_method="backprop")
     def _circuit(inputs: torch.Tensor, weights: torch.Tensor) -> list:
+        inputs, weights = inputs.cpu(), weights.cpu()  # PennyLane 0.45 builds its state on the CPU
         qml.AngleEmbedding(inputs, wires=range(n_qubits), rotation="Y")
         qml.BasicEntanglerLayers(weights, wires=range(n_qubits), rotation=qml.RY)
         return [qml.expval(qml.PauliZ(i)) for i in range(n_qubits)]
 
     weight_shapes = {"weights": (n_layers, n_qubits)}
     return qml.qnn.TorchLayer(_circuit, weight_shapes)
+
+
+def _run_circuit(qlayer: nn.Module, z: torch.Tensor) -> torch.Tensor:
+    """Run the circuit in full precision: PennyLane has no half-precision kernels."""
+    with torch.autocast(z.device.type, enabled=False):
+        return qlayer(z.float()).to(z.device)
 
 
 # ---------------------------------------------------------------------------
@@ -130,7 +138,7 @@ class _VQCHead(nn.Module):
         # x: (B, combined_dim)
         z = torch.tanh(self.down(x))  # tanh keeps values in [-1,1] for AngleEmbed
         z = z * math.pi               # scale to [-π, π] for full rotation range
-        q_out = self.qlayer(z)        # (B, n_qubits) — expectation values in [-1,1]
+        q_out = _run_circuit(self.qlayer, z)        # (B, n_qubits) — expectation values in [-1,1]
         return self.up(q_out)         # (B, 2)
 
 
@@ -150,7 +158,7 @@ class _QONNRefinement(nn.Module):
     def forward(self, cls_token: torch.Tensor) -> torch.Tensor:
         # cls_token: (B, 768)
         z = torch.tanh(self.down(cls_token)) * math.pi   # (B, n_qubits)
-        q_out = self.qlayer(z)                            # (B, n_qubits)
+        q_out = _run_circuit(self.qlayer, z)                            # (B, n_qubits)
         refined = self.up(q_out)                          # (B, 768)
         return cls_token + self._scale * refined          # residual (B, 768)
 
@@ -192,6 +200,7 @@ class ExoplanetQuantumViT(nn.Module):
         regression_head:     bool = True,
         freeze_backbone:     bool = False,
         aux_dim:             int  = 5,
+        in_chans:            int  = 2,
     ) -> None:
         super().__init__()
 
@@ -206,6 +215,7 @@ class ExoplanetQuantumViT(nn.Module):
             regression_head=False,   # we add our own heads below
             freeze_backbone=freeze_backbone,
             aux_dim=aux_dim,
+            in_chans=in_chans,
         )
         self.backbone = _base.backbone
         self.aux_mlp  = _base.aux_mlp

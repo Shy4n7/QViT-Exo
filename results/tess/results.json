@@ -1,0 +1,303 @@
+{
+  "splits": {
+    "train": {
+      "n": 1221,
+      "planets": 598
+    },
+    "val": {
+      "n": 256,
+      "planets": 122
+    },
+    "cal": {
+      "n": 252,
+      "planets": 118
+    },
+    "test": {
+      "n": 543,
+      "planets": 291
+    }
+  },
+  "val_pr_auc": {
+    "boosted_trees": {
+      "tess_only": 0.9172954793769518,
+      "kepler_start": 0.921825527610303
+    },
+    "cnn": {
+      "tess_only": 0.9165956330160296,
+      "kepler_start": 0.9220715935633952
+    },
+    "vit_classical": {
+      "tess_only": 0.8678541096937368,
+      "kepler_start": 0.8949176045564231
+    },
+    "vit_quantum": {
+      "tess_only": 0.8621597646308333,
+      "kepler_start": 0.9019316495038726
+    },
+    "vit_control": {
+      "tess_only": 0.8670430175396799,
+      "kepler_start": 0.8947003817596466
+    },
+    "trees_cnn": {
+      "tess_only": 0.9202137594087532,
+      "kepler_start": 0.9321641847399696
+    }
+  },
+  "chosen_mode": {
+    "boosted_trees": "kepler_start",
+    "cnn": "kepler_start",
+    "vit_classical": "kepler_start",
+    "vit_quantum": "kepler_start",
+    "vit_control": "kepler_start",
+    "trees_cnn": "kepler_start"
+  },
+  "recommended": "trees_cnn",
+  "arms": {
+    "boosted_trees": {
+      "pr_auc": 0.9351679166376251,
+      "roc_auc": 0.9289532536955218,
+      "threshold": 0.13595632403506352,
+      "recall": 0.9415807560137457,
+      "precision": 0.8035190615835777,
+      "ece": 0.061615565936844044,
+      "false_positive_rate": 0.26587301587301587,
+      "conformal": {
+        "coverage": 0.9023941068139963,
+        "coverage_95ci": [
+          0.8742755401777764,
+          0.9260298507136044
+        ],
+        "coverage_planets": 0.872852233676976,
+        "coverage_false_positives": 0.9365079365079365,
+        "abstained": 0.14180478821362796,
+        "accuracy_all": 0.848987108655617,
+        "accuracy_when_confident": 0.8862660944206009,
+        "fpr_all": 0.14682539682539683,
+        "fpr_when_confident": 0.07239819004524888
+      },
+      "roc_auc_95ci": [
+        0.9067624302472275,
+        0.949650629219026
+      ],
+      "test_roc_auc_by_mode": {
+        "tess_only": 0.939439807996509,
+        "kepler_start": 0.9289532536955218
+      },
+      "gain_over_kepler_model": 0.12834778814160275,
+      "gain_95ci": [
+        0.09862632054142229,
+        0.15832721722065765
+      ]
+    },
+    "cnn": {
+      "pr_auc": 0.9183170833165363,
+      "roc_auc": 0.9133256968308514,
+      "threshold": 0.22035080194473267,
+      "recall": 0.9037800687285223,
+      "precision": 0.7850746268656716,
+      "ece": 0.060488598013012,
+      "false_positive_rate": 0.2857142857142857,
+      "conformal": {
+        "coverage": 0.9097605893186004,
+        "coverage_95ci": [
+          0.8824541057065733,
+          0.9324949468174414
+        ],
+        "coverage_planets": 0.8831615120274914,
+        "coverage_false_positives": 0.9404761904761905,
+        "abstained": 0.149171270718232,
+        "accuracy_all": 0.848987108655617,
+        "accuracy_when_confident": 0.8939393939393939,
+        "fpr_all": 0.1388888888888889,
+        "fpr_when_confident": 0.06976744186046512
+      },
+      "roc_auc_95ci": [
+        0.8861724975487086,
+        0.937042356520317
+      ],
+      "test_roc_auc_by_mode": {
+        "tess_only": 0.9234713358424699,
+        "kepler_start": 0.9133256968308514
+      },
+      "gain_over_kepler_model": 0.07024218622156764,
+      "gain_95ci": [
+        0.04768018812463267,
+        0.09331975428505707
+      ]
+    },
+    "vit_classical": {
+      "pr_auc": 0.8969465368504466,
+      "roc_auc": 0.8990754377352316,
+      "threshold": 0.25133830308914185,
+      "recall": 0.9175257731958762,
+      "precision": 0.7672413793103449,
+      "ece": 0.05656505918085686,
+      "false_positive_rate": 0.32142857142857145,
+      "conformal": {
+        "coverage": 0.9244935543278084,
+        "coverage_95ci": [
+          0.8989591486421818,
+          0.9452731882417588
+        ],
+        "coverage_planets": 0.9003436426116839,
+        "coverage_false_positives": 0.9523809523809523,
+        "abstained": 0.26703499079189685,
+        "accuracy_all": 0.8066298342541437,
+        "accuracy_when_confident": 0.8969849246231156,
+        "fpr_all": 0.14682539682539683,
+        "fpr_when_confident": 0.06
+      },
+      "roc_auc_95ci": [
+        0.8702265193343272,
+        0.9252339653907798
+      ],
+      "test_roc_auc_by_mode": {
+        "tess_only": 0.8654475535918835,
+        "kepler_start": 0.8990754377352316
+      },
+      "gain_over_kepler_model": 0.04911907489227074,
+      "gain_95ci": [
+        0.03346820507589611,
+        0.06520468325687616
+      ]
+    },
+    "vit_quantum": {
+      "pr_auc": 0.906057679976083,
+      "roc_auc": 0.9000981836033383,
+      "threshold": 0.28158557415008545,
+      "recall": 0.9140893470790378,
+      "precision": 0.7665706051873199,
+      "ece": 0.042198110310082956,
+      "false_positive_rate": 0.32142857142857145,
+      "conformal": {
+        "coverage": 0.9134438305709024,
+        "coverage_95ci": [
+          0.8865608334543084,
+          0.9357095970798486
+        ],
+        "coverage_planets": 0.8831615120274914,
+        "coverage_false_positives": 0.9484126984126984,
+        "abstained": 0.28360957642725604,
+        "accuracy_all": 0.8342541436464088,
+        "accuracy_when_confident": 0.8791773778920309,
+        "fpr_all": 0.17063492063492064,
+        "fpr_when_confident": 0.06842105263157895
+      },
+      "roc_auc_95ci": [
+        0.8727662124159834,
+        0.924465242730872
+      ],
+      "test_roc_auc_by_mode": {
+        "tess_only": 0.8720204003709159,
+        "kepler_start": 0.9000981836033383
+      },
+      "gain_over_kepler_model": 0.04737358861070218,
+      "gain_95ci": [
+        0.03125113478161067,
+        0.06460103279626644
+      ]
+    },
+    "vit_control": {
+      "pr_auc": 0.8995590791917502,
+      "roc_auc": 0.8956799214531175,
+      "threshold": 0.29368096590042114,
+      "recall": 0.9243986254295533,
+      "precision": 0.7642045454545454,
+      "ece": 0.032843767306861726,
+      "false_positive_rate": 0.32936507936507936,
+      "conformal": {
+        "coverage": 0.9116022099447514,
+        "coverage_95ci": [
+          0.8845059497907235,
+          0.934103832636505
+        ],
+        "coverage_planets": 0.8865979381443299,
+        "coverage_false_positives": 0.9404761904761905,
+        "abstained": 0.2523020257826888,
+        "accuracy_all": 0.8066298342541437,
+        "accuracy_when_confident": 0.8817733990147784,
+        "fpr_all": 0.19444444444444445,
+        "fpr_when_confident": 0.07317073170731707
+      },
+      "roc_auc_95ci": [
+        0.8677110718233516,
+        0.9212824861626944
+      ],
+      "test_roc_auc_by_mode": {
+        "tess_only": 0.8752386407025582,
+        "kepler_start": 0.8956799214531175
+      },
+      "gain_over_kepler_model": 0.03864615720285847,
+      "gain_95ci": [
+        0.024060770915322705,
+        0.05399982531878539
+      ]
+    },
+    "trees_cnn": {
+      "pr_auc": 0.9321903030773023,
+      "roc_auc": 0.9306987399770905,
+      "threshold": 0.21491131274631278,
+      "recall": 0.9381443298969072,
+      "precision": 0.7844827586206896,
+      "ece": 0.04600607068606005,
+      "false_positive_rate": 0.2976190476190476,
+      "conformal": {
+        "coverage": 0.8913443830570903,
+        "coverage_95ci": [
+          0.8620865465237939,
+          0.9162514695457792
+        ],
+        "coverage_planets": 0.8762886597938144,
+        "coverage_false_positives": 0.9087301587301587,
+        "abstained": 0.0644567219152854,
+        "accuracy_all": 0.8674033149171271,
+        "accuracy_when_confident": 0.8838582677165354,
+        "fpr_all": 0.1111111111111111,
+        "fpr_when_confident": 0.09623430962343096
+      },
+      "roc_auc_95ci": [
+        0.9071236454883873,
+        0.9512356160150084
+      ],
+      "test_roc_auc_by_mode": {
+        "tess_only": 0.9422216767577593,
+        "kepler_start": 0.9306987399770905
+      },
+      "gain_over_kepler_model": 0.09860633829705989,
+      "gain_95ci": [
+        0.07370552063368313,
+        0.12446027806500379
+      ]
+    }
+  },
+  "differences": {
+    "vit_quantum - vit_control": {
+      "roc_auc": 0.004418262150220786,
+      "95ci": [
+        -0.0036182809929197783,
+        0.01272628557095438
+      ]
+    },
+    "vit_classical - boosted_trees": {
+      "roc_auc": -0.029877815960290266,
+      "95ci": [
+        -0.05169925298688022,
+        -0.00959182242381453
+      ]
+    },
+    "cnn - boosted_trees": {
+      "roc_auc": -0.015627556864670433,
+      "95ci": [
+        -0.03369177571339437,
+        0.00040438351267956473
+      ]
+    },
+    "vit_classical - trees_cnn": {
+      "roc_auc": -0.03162330224185894,
+      "95ci": [
+        -0.0513998111898668,
+        -0.013732619455071959
+      ]
+    }
+  }
+}

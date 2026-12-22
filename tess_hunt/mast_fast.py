@@ -6,6 +6,7 @@ Observations.query_criteria call covers ~100 stars in about a second.
 from __future__ import annotations
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -13,10 +14,12 @@ import numpy as np
 import requests
 from astropy.io import fits
 
+from .catalogs import write_atomic
 from .targets import POOLS, _random_coord
 
 log = logging.getLogger(__name__)
 DL = "https://mast.stsci.edu/api/v0.1/Download/file?uri="
+QUERY_ATTEMPTS = 4
 PROV = {"TESS-SPOC": "TESS-SPOC", "TGLC": "TGLC"}
 
 
@@ -58,11 +61,16 @@ def products(stars, author):
     ids = [str(t) for t in stars]
     rows = []
     for i in range(0, len(ids), 100):
-        try:
-            r = Observations.query_criteria(obs_collection="HLSP", provenance_name=PROV[author],
-                                            target_name=ids[i:i + 100])
-        except Exception as e:
-            log.warning("product query failed: %s", e)
+        for attempt in range(QUERY_ATTEMPTS):
+            try:
+                r = Observations.query_criteria(obs_collection="HLSP", provenance_name=PROV[author],
+                                                target_name=ids[i:i + 100])
+                break
+            except Exception as e:
+                log.warning("product query failed: %s", e)
+                time.sleep(5 * (attempt + 1))
+        else:
+            log.error("no product list for %d stars", len(ids[i:i + 100]))
             continue
         for x in r:
             rows.append((int(str(x["target_name"]).strip()), int(x["sequence_number"]), str(x["dataURL"])))
@@ -97,6 +105,20 @@ def choose(pool, stars, rows, n, rng, recent_window=6):
     return out, info
 
 
+def with_more_sectors(picked, rows, limit):
+    """One entry per file: the picked sector of each star, then its nearest other sectors."""
+    others = {}
+    for tic, sector, url in rows:
+        if url.endswith(".fits") and sector <= 200:
+            others.setdefault(tic, {})[sector] = url
+    out = []
+    for star in picked:
+        found = {**others.get(star["tic"], {}), star["sector"]: star["url"]}
+        nearest = sorted(found, key=lambda s: abs(s - star["sector"]))[:limit]
+        out += [{**star, "file_sector": s, "url": found[s]} for s in nearest]
+    return out
+
+
 def download(stars, cache):
     cache = Path(cache); cache.mkdir(parents=True, exist_ok=True)
 
@@ -105,7 +127,7 @@ def download(stars, cache):
         if not p.exists():
             r = requests.get(DL + s["url"], timeout=180)
             r.raise_for_status()
-            p.write_bytes(r.content)
+            write_atomic(p, r.content)
         return s, p
 
     ok = []
@@ -132,7 +154,7 @@ def read_lc(path, author):
             flux = np.asarray(d["PDCSAP_FLUX"], float)
             q = np.asarray(d["QUALITY"]) != 0
             cen = (np.asarray(d["MOM_CENTR1"], float), np.asarray(d["MOM_CENTR2"], float))
-        info = dict(radius=_f(hd.get("RADIUS")), teff=_f(hd.get("TEFF")))
+        info = dict(radius=_f(hd.get("RADIUS")), teff=_f(hd.get("TEFF")), camera=hd.get("CAMERA"), ccd=hd.get("CCD"))
     return time, flux, q.astype(int), cen, info
 
 

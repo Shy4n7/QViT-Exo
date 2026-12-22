@@ -105,7 +105,7 @@ class CorrelationResult:
     p_value:        float
     permutation_p:  float   # empirical p from permutation test
     n_time_steps:   int
-    significant:    bool    # p_value < 0.05
+    significant:    bool    # permutation_p < 0.05
 
 
 def ingress_egress_indicator(
@@ -114,7 +114,10 @@ def ingress_egress_indicator(
     duration: float,     # normalised transit duration in [0, 1]
     pad:      float = 0.25,
 ) -> np.ndarray:
-    """Binary indicator: 1 at ingress/egress windows, 0 elsewhere.
+    """Binary indicator: 1 for steps that overlap an ingress/egress window, else 0.
+
+    Each step covers 1/n_steps of the time axis. Testing only step centres
+    missed windows narrower than a step, so short transits got an empty mask.
 
     Parameters
     ----------
@@ -127,7 +130,8 @@ def ingress_egress_indicator(
     -------
     ndarray (n_steps,) bool cast to float.
     """
-    t = np.linspace(0, 1, n_steps)
+    edges = np.arange(n_steps + 1) / n_steps
+    lo, hi = edges[:-1], edges[1:]
     half = duration / 2.0
     ingress_lo = t_mid - half
     ingress_hi = t_mid - half * (1 - pad)
@@ -135,8 +139,8 @@ def ingress_egress_indicator(
     egress_hi  = t_mid + half
 
     indicator = (
-        ((t >= ingress_lo) & (t <= ingress_hi)) |
-        ((t >= egress_lo)  & (t <= egress_hi))
+        ((hi > ingress_lo) & (lo < ingress_hi)) |
+        ((hi > egress_lo)  & (lo < egress_hi))
     ).astype(float)
     return indicator
 
@@ -176,14 +180,14 @@ def correlate_with_transit(
             for _ in range(n_permutations)
         )
     ])
-    perm_p = float((perm_rhos >= abs(rho)).mean())
+    perm_p = float((1 + (perm_rhos >= abs(rho) - 1e-12).sum()) / (1 + n_permutations))
 
     return CorrelationResult(
         spearman_rho  = rho,
         p_value       = pval,
         permutation_p = perm_p,
         n_time_steps  = len(attention_profile),
-        significant   = pval < 0.05,
+        significant   = perm_p < 0.05,
     )
 
 

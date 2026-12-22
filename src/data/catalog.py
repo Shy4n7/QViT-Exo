@@ -12,9 +12,10 @@ from io import StringIO
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import requests
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +116,10 @@ def create_splits(
     df: pd.DataFrame,
     config: dict[str, Any],
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Stratified train / val / test split preserving class ratio.
+    """Train / val / test split by star, preserving the class ratio.
+
+    Every KOI of a star lands in the same split. Splitting by KOI let the same
+    light curve appear in both train and test.
 
     Parameters
     ----------
@@ -137,29 +141,29 @@ def create_splits(
     seed: int = config["random_seed"]
     stratify_col = "koi_disposition"
 
-    # First split: carve off test set
-    train_val_df, test_df = train_test_split(
-        df,
-        test_size=test_size,
-        random_state=seed,
-        stratify=df[stratify_col],
-    )
-
-    # Second split: carve val from the remaining train+val pool
-    # val_size is a fraction of the *original* dataset; adjust relative to train_val size
-    relative_val_size = val_size / (1.0 - test_size)
-    train_df, val_df = train_test_split(
-        train_val_df,
-        test_size=relative_val_size,
-        random_state=seed,
-        stratify=train_val_df[stratify_col],
-    )
+    n_folds = min(20, int(df[stratify_col].value_counts().min()))
+    folds = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+    fold = np.empty(len(df), dtype=int)
+    for i, (_, members) in enumerate(folds.split(df, df[stratify_col], groups=df["kepid"])):
+        fold[members] = i
+    n_test = max(1, round(test_size * n_folds))
+    n_val = max(1, round(val_size * n_folds))
+    test_df = df[fold < n_test]
+    val_df = df[(fold >= n_test) & (fold < n_test + n_val)]
+    train_df = df[fold >= n_test + n_val]
 
     return (
         train_df.reset_index(drop=True),
         val_df.reset_index(drop=True),
         test_df.reset_index(drop=True),
     )
+
+
+def halve_by_star(df: pd.DataFrame, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Two halves with no star in common."""
+    stars = np.random.default_rng(seed).permutation(np.unique(df["kepid"]))
+    first = df["kepid"].isin(stars[: len(stars) // 2])
+    return df[first].reset_index(drop=True), df[~first].reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------

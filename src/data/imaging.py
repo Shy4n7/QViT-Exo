@@ -14,7 +14,7 @@ All functions are pure (no mutation of inputs).
 from __future__ import annotations
 
 import numpy as np
-from pyts.image import GramianAngularField, RecurrencePlot
+from pyts.image import GramianAngularField
 from scipy.interpolate import interp1d
 
 
@@ -23,28 +23,18 @@ from scipy.interpolate import interp1d
 # ---------------------------------------------------------------------------
 
 def _resample(flux: np.ndarray, target_size: int) -> np.ndarray:
-    """Resample a 1D flux array to *target_size* points via linear interpolation.
+    """Resample a 1D array to *target_size* points without mutating it.
 
-    Parameters
-    ----------
-    flux:
-        1D float array of arbitrary length >= 2.
-    target_size:
-        Number of output points.
-
-    Returns
-    -------
-    np.ndarray
-        New 1D array of length *target_size*; input is never mutated.
+    Shrinking averages the points in each bin, so a narrow transit is diluted
+    but never skipped. Stretching interpolates linearly.
     """
     n = len(flux)
     if n == target_size:
         return flux.copy()
-
+    if n > target_size:
+        return np.array([part.mean() for part in np.array_split(np.asarray(flux, float), target_size)])
     x_original = np.linspace(0.0, 1.0, n)
-    x_target = np.linspace(0.0, 1.0, target_size)
-    interpolator = interp1d(x_original, flux, kind="linear", assume_sorted=True)
-    return interpolator(x_target)
+    return interp1d(x_original, flux, kind="linear", assume_sorted=True)(np.linspace(0.0, 1.0, target_size))
 
 
 # ---------------------------------------------------------------------------
@@ -57,11 +47,9 @@ def compute_recurrence_plot(flux: np.ndarray, size: int = 64) -> np.ndarray:
     Steps
     -----
     1. Resample *flux* to *size* points.
-    2. Apply ``pyts.image.RecurrencePlot`` (dimension=1, threshold='point',
-       percentage=20) which returns values in [0, 1] where 1 = recurrent
-       (small distance).
-    3. Invert: ``distance = 1 - recurrence`` so that the main diagonal
-       (self-recurrence) becomes 0.0.
+    2. Take the absolute difference between every pair of points.
+    3. Divide by the largest difference, so values lie in [0, 1] and the main
+       diagonal is 0. No threshold: thresholding threw away transit depth.
     4. Cast to float32.
 
     Parameters
@@ -78,15 +66,9 @@ def compute_recurrence_plot(flux: np.ndarray, size: int = 64) -> np.ndarray:
         Main diagonal is 0.0 (zero self-distance).
     """
     resampled = _resample(flux, size)
-    # pyts expects (n_samples, n_timestamps)
-    x = resampled.reshape(1, -1)
-
-    transformer = RecurrencePlot(dimension=1, threshold="point", percentage=20)
-    rp = transformer.fit_transform(x)[0]  # shape (size, size), float64, values in [0,1]
-
-    # Invert so that the diagonal represents zero distance (self-similarity)
-    distance_matrix = 1.0 - rp
-    return distance_matrix.astype(np.float32)
+    distance = np.abs(resampled[:, None] - resampled[None, :])
+    largest = distance.max()
+    return (distance / largest if largest > 0 else distance).astype(np.float32)
 
 
 def compute_gadf(flux: np.ndarray, size: int = 64) -> np.ndarray:

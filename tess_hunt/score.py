@@ -17,43 +17,29 @@ def baseline_score(sig, checks):
 
 
 class QViTScorer:
-    """Scores a folded light curve with a trained QViT-Exo checkpoint.
+    """Planet probability from a trained QViT-Exo checkpoint.
 
-    Needs the repo's model code, torch, timm and pennylane, and a checkpoint
-    (models/quantum_vit/best_model.pt is not in git). The model was trained on
-    Kepler DR25, so treat its TESS scores as a second opinion, not a verdict.
+    Needs torch, timm and pennylane, a checkpoint (not in git), and the
+    feature_scaling.npz that every training script saves beside it. The model
+    is trained on Kepler, so treat its TESS scores as a second opinion.
     """
 
     def __init__(self, checkpoint, model_type="quantum", quantum_mode="qonn_attn"):
-        import sys
-        from pathlib import Path
+        from src.data.dataset import load_scaling
+        from src.models.loading import load_vit_checkpoint
 
+        self.model = load_vit_checkpoint(checkpoint, model_type, quantum_mode)
+        self.mean, self.std = load_scaling(checkpoint)
+
+    def __call__(self, time, flux, period, t0, duration, star=None):
         import torch
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-        from src.models.quantum_vit import ExoplanetQuantumViT
-        from src.models.vit_model import ExoplanetViT
+        from src.data.dataset import resize_for_vit
+        from src.data.views import make_views
 
-        if model_type == "quantum":
-            m = ExoplanetQuantumViT(quantum_mode=quantum_mode, pretrained=False, regression_head=True)
-        else:
-            m = ExoplanetViT(pretrained=False, regression_head=True)
-        m.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
-        self.model = m.eval()
-        self.torch = torch
-
-    def __call__(self, time, flux, period, t0):
-        import torch.nn.functional as F
-        from src.data.auxiliary import extract_auxiliary
-        from src.data.imaging import generate_image_pair
-        from src.data.preprocess import preprocess_pipeline
-
-        torch = self.torch
-        plc = preprocess_pipeline(time, flux, period=period, epoch=t0)
-        img = torch.from_numpy(generate_image_pair(plc.flux)).unsqueeze(0)
-        img = F.interpolate(img, size=(224, 224), mode="bicubic", align_corners=False)
-        aux = extract_auxiliary(time, flux, period, t0)
-        arr = np.nan_to_num(np.asarray(aux.to_array() if hasattr(aux, "to_array") else aux, np.float32))
+        views = make_views(time, flux, period, t0, duration, star_radius=(star or {}).get("radius"),
+                           star_teff=(star or {}).get("teff"))
+        features = ((views.features - self.mean) / self.std).astype(np.float32)
+        image = resize_for_vit(torch.from_numpy(views.image)[None])
         with torch.no_grad():
-            out = self.model(img, torch.from_numpy(arr).unsqueeze(0))
-        logit = out[0] if isinstance(out, (tuple, list)) else out
-        return float(torch.sigmoid(logit.flatten()[0]))
+            logits, _ = self.model(image, torch.from_numpy(features)[None])
+        return float(logits.softmax(dim=-1)[0, 1])

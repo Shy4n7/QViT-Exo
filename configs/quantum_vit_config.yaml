@@ -3,7 +3,7 @@
 # Override quantum_mode on CLI: --quantum-mode vqc_head | qonn_attn
 
 model: "quantum_vit"
-quantum_mode: "vqc_head"     # primary variant (Unlu 2024 approach)
+quantum_mode: "qonn_attn"    # vqc_head | qonn_attn
 n_qubits: 4                  # NISQ-compatible; 16-dim Hilbert space
 n_quantum_layers: 2          # shallow to reduce barren plateau risk
 
@@ -12,20 +12,17 @@ lr: 5.0e-5                   # lower LR: quantum gradients are noisier
 max_epochs: 20
 patience: 5
 min_delta: 0.001
-weight_decay: 0.01
 wandb_project: "exoplanet-transit-vetting"
 checkpoint_dir: "models/quantum_vit/"
 seed: 42
 
 # Architecture
 pretrained: true
-freeze_backbone: true        # train quantum head only first; unfreeze if needed
-regression_head: true
+freeze_backbone: false       # same as the classical model, so the two can be compared
+regression_head: false   # its only target was the class label, so it added nothing
 regression_loss_weight: 0.1
-aux_dim: 5
-
-# Input
-image_size: 224
+aux_dim: 18              # len(FEATURE_NAMES) in src/data/views.py
+in_chans: 4
 
 # Class imbalance
 use_class_weights: true
@@ -37,6 +34,3 @@ kfold: 5
 # Logs gradient variance for quantum params each epoch.
 # Triggers a warning when variance < barren_plateau_threshold.
 barren_plateau_threshold: 1.0e-6
-
-# Stop condition
-min_recall_threshold: 0.85

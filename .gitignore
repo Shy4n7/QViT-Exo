@@ -18,3 +18,7 @@ data/catalogs/
 .venv/
 venv/
 .ruff_cache/
+data/kepler_full/
+data/tess_benchmark/
+data/views/
+data/tess_cubes/
