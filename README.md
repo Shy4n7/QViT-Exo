@@ -8,7 +8,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867287.svg)](https://doi.org/10.5281/zenodo.21867287)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-260-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-263-brightgreen)](tests/)
 ![PyTorch](https://img.shields.io/badge/PyTorch-ViT--B%2F16-EE4C2C)
 ![PennyLane](https://img.shields.io/badge/PennyLane-QONN-6C3FB5)
 
@@ -71,6 +71,19 @@ The same 543 test signals, scored by models trained on 1,221 other TESS signals.
 - **Training on TESS helps every model.** The recommended one here is the trees + CNN average, by the same rule as on Kepler.
 - **Do not let a model decide alone.** At these thresholds 27% to 33% of false positives are accepted.
 - **The quantum layer still does not help.** Against the ordinary layer, the ROC-AUC difference is +0.004 (95% interval -0.004 to +0.013).
+
+### Do the camera images help?
+
+A small ViT (60 thousand weights) and a small CNN were trained on 15x15-pixel images of the same TESS stars: the dip, the average image and the position of the star. Validation stars chose the CNN (PR-AUC 0.837 against 0.814 for the ViT). Its score was combined with the trees + CNN average on calibration stars. In this table each model's score is averaged over the three seeds.
+
+| Test stars | ROC-AUC | Recall | False positive rate |
+|---|---|---|---|
+| Trees + CNN average | 0.931 | 93.8% | 29.0% |
+| With the image model | 0.943 | 94.5% | 21.4% |
+
+- **The images help.** The ROC-AUC gain is +0.013 (95% interval +0.005 to +0.020).
+- **The ViT is not better than the CNN.** On images alone the test ROC-AUC is 0.832 (0.795 to 0.866) for the ViT and 0.819 (0.783 to 0.852) for the CNN.
+- The image model is not used by `run_tess_hunt.py` yet.
 
 ### Does the search rediscover known planets?
 
@@ -135,6 +148,8 @@ python scripts/build_dataset.py                   # inputs for every signal
 python scripts/run_comparison.py --seeds 0 1 2    # trains and tests every model
 python scripts/run_tess_benchmark.py              # known-answer test on TESS
 python scripts/train_tess.py                      # trains and tests every model on TESS
+python scripts/build_pixel_inputs.py              # downloads the camera images (about 20 GB of traffic)
+python scripts/train_pixel_vit.py                 # trains and tests the image models
 python scripts/blind_recovery_tess.py             # does the search rediscover known planets?
 python scripts/check_pixels_tess.py               # tests the pixel check
 ```
@@ -154,7 +169,7 @@ src/uq/                  conformal prediction and calibration
 src/interpretability/    attention analysis
 tess_hunt/               TESS search: download, detection, vetting
 scripts/                 the commands above
-tests/                   260 tests, run with: pytest tests/
+tests/                   263 tests, run with: pytest tests/
 paper/                   paper source
 ```
 
