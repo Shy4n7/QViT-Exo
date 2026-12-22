@@ -14,7 +14,7 @@ RSUN_PER_RJUP = 9.73
 # Both limits were set on labelled TESS stars outside the blind test. The errors
 # assume white noise, so 3 sigma alone rejected a third of the real planets.
 MAX_CENTROID_SIGMA = 8.0
-MIN_ODD_EVEN_DIFFERENCE = 0.10  # fraction of the depth
+MIN_ODD_EVEN_DIFFERENCE = 0.15  # fraction of the depth
 
 
 def _sig(a, b):
@@ -41,7 +41,7 @@ def vet(sig: Signal, time, flat, centroid=None, star=None, known_nearby=()):
 
     # 1. detection strength (SPOC uses 7.1 sigma)
     checks["snr>=7.1"] = (sig.snr >= 7.1, round(sig.snr, 1), "hard")
-    checks["sde>=9"] = (sig.sde >= 9.0, round(sig.sde, 1), "hard")
+    checks["sde>=8"] = (sig.sde >= 8.0, round(sig.sde, 1), "hard")
 
     # 2. at least 2 transits with data
     n_tr = int(np.sum(np.asarray(st["per_transit_count"]) > 0))

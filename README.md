@@ -89,19 +89,19 @@ A small ViT (60 thousand weights) and a small CNN were trained on 15x15-pixel im
 
 The whole search was run on raw light curves of the test stars, without the catalog period, epoch or label. "Before" is the original checks with the Kepler boosted trees on one sector. The later versions use the current checks and the TESS-trained trees + CNN average. All columns count the same stars: those with at least two transits in the first sector.
 
-| Planets (259) | Before | Looser checks, TESS-trained models | Also up to four sectors | Also the image model (now) |
-|---|---|---|---|---|
-| Signal found | 211 (81%) | 211 (81%) | 242 (93%) | 242 (93%) |
-| Passes the vetting checks | 135 (52%) | 177 (68%) | 200 (77%) | 200 (77%) |
-| Model also says planet | 105 (41%) | 173 (67%) | 194 (75%) | 197 (76%) |
+| Planets (259) | Before | Looser checks, TESS-trained models | Also up to four sectors | Also the image model | Also looser peak and odd/even limits (now) |
+|---|---|---|---|---|---|
+| Signal found | 211 (81%) | 211 (81%) | 242 (93%) | 242 (93%) | 242 (93%) |
+| Passes the vetting checks | 135 (52%) | 177 (68%) | 200 (77%) | 200 (77%) | 207 (80%) |
+| Model also says planet | 105 (41%) | 173 (67%) | 194 (75%) | 197 (76%) | 204 (79%) |
 
-| False positives (242) | Before | Looser checks, TESS-trained models | Also up to four sectors | Also the image model (now) |
-|---|---|---|---|---|
-| Signal found | 195 (81%) | 195 (81%) | 211 (87%) | 211 (87%) |
-| Passes the vetting checks | 64 (26%) | 81 (33%) | 83 (34%) | 83 (34%) |
-| Model also says planet | 22 (9%) | 41 (17%) | 37 (15%) | 34 (14%) |
+| False positives (242) | Before | Looser checks, TESS-trained models | Also up to four sectors | Also the image model | Also looser peak and odd/even limits (now) |
+|---|---|---|---|---|---|
+| Signal found | 195 (81%) | 195 (81%) | 211 (87%) | 211 (87%) | 211 (87%) |
+| Passes the vetting checks | 64 (26%) | 81 (33%) | 83 (34%) | 83 (34%) | 90 (37%) |
+| Model also says planet | 22 (9%) | 41 (17%) | 37 (15%) | 34 (14%) | 39 (16%) |
 
-Compared with "before", far more planets are kept, but more false positives get through. Two checks (odd/even depth and centroid shift) were loosened because the first run showed that they rejected real planets. Their new limits were tuned on training stars, but the choice of which checks to change came from these test stars, so the later figures may be slightly optimistic.
+Compared with "before", far more planets are kept, but more false positives get through. Two checks (odd/even depth and centroid shift) were loosened because the first run showed that they rejected real planets. Their new limits were tuned on training stars, but the choice of which checks to change came from these test stars, so the later figures may be slightly optimistic. The last column uses limits for the strength of the peak and the odd/even difference that `scripts/tune_checks_tess.py` chose on validation and calibration stars.
 
 The same comparison of one and up to four sectors for all test stars, including those with fewer than two transits in the data:
 
@@ -111,7 +111,7 @@ The same comparison of one and up to four sectors for all test stars, including 
 | Passes the vetting checks | 177 (60%) | 209 (71%) | 81 (32%) | 87 (34%) |
 | Model also says planet | 173 (59%) | 203 (69%) | 41 (16%) | 41 (16%) |
 
-With the image model, the last row for up to four sectors becomes 206 planets (70%) and 37 false positives (15%).
+With the image model, the last row for up to four sectors becomes 206 planets (70%) and 37 false positives (15%), and with the looser limits as well 214 planets (73%) and 42 false positives (17%).
 
 The pixel check compares images in and out of transit to see whether the dip comes from a neighbouring star. On 150 planets and 150 known neighbour cases it had not been tuned on, it blamed a neighbour for 3 planets (2%) and caught 64 neighbour cases (43%). Passing it does not prove that the dip is on the target.
 
