@@ -19,7 +19,8 @@
     "found_and_tess_trees_cnn_says_planet": 249,
     "found_and_checks_and_tess_trees_cnn": 203,
     "found_and_tess_vit_classical_says_planet": 247,
-    "found_and_checks_and_tess_vit_classical": 201
+    "found_and_checks_and_tess_vit_classical": 201,
+    "found_and_checks_and_tess_trees_cnn_images": 206
   },
   "planets_at_least_2_transits": {
     "stars": 285,
@@ -41,7 +42,8 @@
     "found_and_tess_trees_cnn_says_planet": 249,
     "found_and_checks_and_tess_trees_cnn": 203,
     "found_and_tess_vit_classical_says_planet": 247,
-    "found_and_checks_and_tess_vit_classical": 201
+    "found_and_checks_and_tess_vit_classical": 201,
+    "found_and_checks_and_tess_trees_cnn_images": 206
   },
   "false_positives_all": {
     "stars": 253,
@@ -63,7 +65,8 @@
     "found_and_tess_trees_cnn_says_planet": 79,
     "found_and_checks_and_tess_trees_cnn": 41,
     "found_and_tess_vit_classical_says_planet": 92,
-    "found_and_checks_and_tess_vit_classical": 49
+    "found_and_checks_and_tess_vit_classical": 49,
+    "found_and_checks_and_tess_trees_cnn_images": 37
   },
   "false_positives_at_least_2_transits": {
     "stars": 251,
@@ -85,6 +88,7 @@
     "found_and_tess_trees_cnn_says_planet": 79,
     "found_and_checks_and_tess_trees_cnn": 41,
     "found_and_tess_vit_classical_says_planet": 92,
-    "found_and_checks_and_tess_vit_classical": 49
+    "found_and_checks_and_tess_vit_classical": 49,
+    "found_and_checks_and_tess_trees_cnn_images": 37
   }
 }

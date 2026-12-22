@@ -26,25 +26,14 @@ from torch.nn.functional import binary_cross_entropy_with_logits
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
-from src.models.pixel_vit import PixelCNN, PixelViT
-from tess_hunt.pixels import CUTOUT, PSF_SIGMA
+from tess_hunt.image_model import DEVICE, MODELS, combined_inputs, load_model, predict, to_input
+from tess_hunt.pixels import CUTOUT
 from train_tess import interval
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger("pixel_vit")
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-MODELS = {"pixel_vit": PixelViT, "pixel_cnn": PixelCNN}
 BATCH, EPOCHS, PATIENCE = 64, 120, 20
-
-
-def to_input(saved) -> np.ndarray:
-    """(3, 15, 15): difference in units of its noise, average image, and where the target is."""
-    y, x = np.mgrid[:CUTOUT, :CUTOUT]
-    tx, ty = saved["target"]
-    average = np.log10(np.clip(saved["average"] - np.min(saved["average"]), 0, None) + 1)
-    return np.stack([np.arcsinh(saved["difference"] / saved["noise"]), average / max(average.max(), 1e-6),
-                     np.exp(-0.5 * ((x - tx) ** 2 + (y - ty) ** 2) / PSF_SIGMA ** 2)]).astype(np.float32)
 
 
 def load(rows: pd.DataFrame, folder: Path) -> tuple[np.ndarray, np.ndarray, list[str]]:
@@ -63,15 +52,6 @@ def turn(x: torch.Tensor) -> torch.Tensor:
     """Random rotation and mirror image: the camera orientation means nothing."""
     x = torch.rot90(x, int(torch.randint(4, ())), (2, 3))
     return x.flip(3) if torch.rand(()) < 0.5 else x
-
-
-@torch.no_grad()
-def predict(model, x: np.ndarray) -> np.ndarray:
-    """Mean over the eight orientations."""
-    model.eval()
-    x = torch.from_numpy(x).to(DEVICE)
-    views = [torch.rot90(f, k, (2, 3)) for f in (x, x.flip(3)) for k in range(4)]
-    return torch.stack([model(v).sigmoid() for v in views]).mean(0).cpu().numpy()
 
 
 def train(name: str, seed: int, x, y, val_x, val_y):
@@ -101,21 +81,13 @@ def train(name: str, seed: int, x, y, val_x, val_y):
     return model
 
 
-def logit(p: np.ndarray) -> np.ndarray:
-    p = np.clip(p, 1e-4, 1 - 1e-4)
-    return np.log(p / (1 - p))
-
-
-def combined_inputs(base: np.ndarray, pixel: np.ndarray, usable: np.ndarray) -> np.ndarray:
-    return np.column_stack([logit(base), np.where(usable, logit(pixel), 0.0)])
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results/tess"))
     ap.add_argument("--cache", type=Path, default=Path("data/tess_benchmark"))
     ap.add_argument("--models-dir", type=Path, default=Path("models/tess"))
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
+    ap.add_argument("--reuse-models", action="store_true", help="only repeat the evaluation, with the saved models")
     a = ap.parse_args()
 
     rows = pd.read_csv(a.results / "signals.csv")
@@ -128,9 +100,12 @@ def main() -> None:
     fit, val = part["train"][ok["train"]], part["val"][ok["val"]]
     pixel, val_pr = {}, {}
     for name in MODELS:
-        models = [train(name, s, images[fit], y["train"][ok["train"]], images[val], y["val"][ok["val"]]) for s in a.seeds]
-        for s, model in zip(a.seeds, models):
-            torch.save(model.state_dict(), a.models_dir / f"{name}_seed{s}.pt")
+        if a.reuse_models:
+            models = [load_model(name, s, a.models_dir) for s in a.seeds]
+        else:
+            models = [train(name, s, images[fit], y["train"][ok["train"]], images[val], y["val"][ok["val"]]) for s in a.seeds]
+            for s, model in zip(a.seeds, models):
+                torch.save(model.state_dict(), a.models_dir / f"{name}_seed{s}.pt")
         pixel[name] = {n: np.mean([predict(m, images[part[n]]) for m in models], axis=0) for n in ("val", "cal", "test")}
         val_pr[name] = average_precision_score(y["val"][ok["val"]], pixel[name]["val"][ok["val"]])
     chosen = max(val_pr, key=val_pr.get)
@@ -143,7 +118,7 @@ def main() -> None:
 
     def at_95_recall(score):
         threshold = np.quantile(score["val"][y["val"] == 1], 0.05)
-        return {"recall": float((score["test"][y["test"] == 1] >= threshold).mean()),
+        return {"threshold": float(threshold), "recall": float((score["test"][y["test"] == 1] >= threshold).mean()),
                 "false_positive_rate": float((score["test"][y["test"] == 0] >= threshold).mean())}
 
     test, seen, rule = y["test"], ok["test"], np.array(verdicts)[part["test"]]

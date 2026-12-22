@@ -83,21 +83,27 @@ A small ViT (60 thousand weights) and a small CNN were trained on 15x15-pixel im
 
 - **The images help.** The ROC-AUC gain is +0.013 (95% interval +0.005 to +0.020).
 - **The ViT is not better than the CNN.** On images alone the test ROC-AUC is 0.832 (0.795 to 0.866) for the ViT and 0.819 (0.783 to 0.852) for the CNN.
-- The image model is not used by `run_tess_hunt.py` yet.
+- The hunt uses the image model for every signal that passes the checks. Without usable images only the light curve counts.
 
 ### Does the search rediscover known planets?
 
-The whole search was run on the test stars from one sector of raw light curves, without the catalog period, epoch or label. The table counts stars with at least two transits in that sector. "Before" is the original checks with the Kepler boosted trees; "now" is the current checks with the TESS-trained trees + CNN average.
+The whole search was run on raw light curves of the test stars, without the catalog period, epoch or label. "Before" is the original checks with the Kepler boosted trees on one sector. The later versions use the current checks and the TESS-trained trees + CNN average. All columns count the same stars: those with at least two transits in the first sector.
 
-| Step | Planets (259), before | Planets, now | False positives (242), before | False positives, now |
+| Planets (259) | Before | Looser checks, TESS-trained models | Also up to four sectors | Also the image model (now) |
 |---|---|---|---|---|
-| Signal found | 211 (81%) | 211 (81%) | 195 (81%) | 195 (81%) |
-| Passes the vetting checks | 135 (52%) | 177 (68%) | 64 (26%) | 81 (33%) |
-| Model also says planet | 105 (41%) | 173 (67%) | 22 (9%) | 41 (17%) |
+| Signal found | 211 (81%) | 211 (81%) | 242 (93%) | 242 (93%) |
+| Passes the vetting checks | 135 (52%) | 177 (68%) | 200 (77%) | 200 (77%) |
+| Model also says planet | 105 (41%) | 173 (67%) | 194 (75%) | 197 (76%) |
 
-More planets are kept, and more false positives get through. Two checks (odd/even depth and centroid shift) were loosened because the first run showed that they rejected real planets. Their new limits were tuned on training stars, but the choice of which checks to change came from these test stars, so the "now" figures may be slightly optimistic.
+| False positives (242) | Before | Looser checks, TESS-trained models | Also up to four sectors | Also the image model (now) |
+|---|---|---|---|---|
+| Signal found | 195 (81%) | 195 (81%) | 211 (87%) | 211 (87%) |
+| Passes the vetting checks | 64 (26%) | 81 (33%) | 83 (34%) | 83 (34%) |
+| Model also says planet | 22 (9%) | 41 (17%) | 37 (15%) | 34 (14%) |
 
-Searching up to four sectors of each star together finds more planets without accepting more false positives. This table counts all test stars, including those with fewer than two transits in the data:
+Compared with "before", far more planets are kept, but more false positives get through. Two checks (odd/even depth and centroid shift) were loosened because the first run showed that they rejected real planets. Their new limits were tuned on training stars, but the choice of which checks to change came from these test stars, so the later figures may be slightly optimistic.
+
+The same comparison of one and up to four sectors for all test stars, including those with fewer than two transits in the data:
 
 | Step | Planets (293), one sector | Planets, up to four | False positives (253), one sector | False positives, up to four |
 |---|---|---|---|---|
@@ -105,11 +111,13 @@ Searching up to four sectors of each star together finds more planets without ac
 | Passes the vetting checks | 177 (60%) | 209 (71%) | 81 (32%) | 87 (34%) |
 | Model also says planet | 173 (59%) | 203 (69%) | 41 (16%) | 41 (16%) |
 
+With the image model, the last row for up to four sectors becomes 206 planets (70%) and 37 false positives (15%).
+
 The pixel check compares images in and out of transit to see whether the dip comes from a neighbouring star. On 150 planets and 150 known neighbour cases it had not been tuned on, it blamed a neighbour for 3 planets (2%) and caught 64 neighbour cases (43%). Passing it does not prove that the dip is on the target.
 
 For signals that pass everything, the hunt also reports whether a neighbouring star can be ruled out: even if the neighbour vanished completely, the dip would be shallower than the one seen. On the test stars this cleared 90 of 291 planets (31%), and wrongly cleared 3 of 85 known neighbour cases (4%). It is information only and rejects nothing, because most real planets cannot be cleared this way.
 
-`run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them. No new planet has been found.
+`run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them. No new planet has been found.
 
 ### Conformal prediction sets on Kepler (90% target)
 

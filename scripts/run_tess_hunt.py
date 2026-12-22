@@ -32,7 +32,7 @@ from tess_hunt.catalogs import KnownObjects
 from tess_hunt.mast_fast import (candidate_stars, choose, download, products, stars_from_sector,
                                  with_more_sectors)
 from tess_hunt.neighbours import add_neighbour_check
-from tess_hunt.pixels import pixel_check
+from tess_hunt.pixels import pixel_check_with_images
 from tess_hunt.report import plot_signal, write_summary
 from tess_hunt.score import baseline_score
 from tess_hunt.sectors import search_star
@@ -48,7 +48,17 @@ def apply_models(df: pd.DataFrame, scores: pd.DataFrame, arm: str, threshold: fl
     return df.assign(model_prob=prob, passed=df["passed"] & ~(prob < threshold))
 
 
-def score_with_models(df: pd.DataFrame, paths: dict, models_dir: Path, results: Path) -> pd.DataFrame:
+def add_images(scores: pd.DataFrame, arm: str, threshold: float, images: dict, models_dir: Path, results: Path) -> tuple[pd.DataFrame, float]:
+    """Improve the scores with the image model, if it was trained (scripts/train_pixel_vit.py)."""
+    from tess_hunt.image_model import ImageModel
+
+    if scores.empty or not results.exists() or not any(models_dir.glob("pixel_*.pt")):
+        return scores, threshold
+    model = ImageModel(models_dir, results)
+    return scores.assign(**{arm: model.combine(scores[arm], [images.get(i) for i in scores.index])}), model.threshold
+
+
+def score_with_models(df: pd.DataFrame, paths: dict, images: dict, models_dir: Path, results: Path) -> pd.DataFrame:
     from run_tess_benchmark import score_signals
 
     report = json.loads(results.read_text())
@@ -59,7 +69,8 @@ def score_with_models(df: pd.DataFrame, paths: dict, models_dir: Path, results: 
     signals = pd.DataFrame({"tic": todo["tic"], "rank": todo.groupby("tic").cumcount(), "period": todo["period"],
                             "epoch": todo["t0"], "duration": todo["dur_h"] / 24, "radius": todo["star_radius"], "teff": todo["star_teff"]})
     scores = score_signals(signals, paths, {"tess": models_dir}, workers=4)["tess"]
-    out = apply_models(df, scores, arm, report["arms"][arm]["threshold"])
+    scores, threshold = add_images(scores, arm, report["arms"][arm]["threshold"], images, models_dir, results.with_name("pixel_vit.json"))
+    out = apply_models(df, scores, arm, threshold)
     log.info("%s: %d signals scored, %d dropped", arm, len(scores), int(df["passed"].sum() - out["passed"].sum()))
     return out
 
@@ -105,7 +116,7 @@ def main():
         qvit = QViTScorer(a.checkpoint, a.model_type)
     rng = np.random.default_rng(a.seed)
 
-    rows, n_by_pool, searched, pool_info, paths = [], {}, [], {}, {}
+    rows, n_by_pool, searched, pool_info, paths, images = [], {}, [], {}, {}, {}
     for pool in a.pools:
         author = POOLS[pool]["author"]
         if pool == "recent" and a.recent_sector:
@@ -131,7 +142,7 @@ def main():
                 row = {**row, "n_known_within_2arcmin": len(near), "star_radius": star["radius"], "star_teff": star["teff"], "ra": star["ra"], "dec": star["dec"]}
                 star = {**star, **{k: row[k] for k in ("sector", "camera", "ccd")}}
                 if row["passed"]:
-                    pixel = pixel_check(star, sig.period, sig.t0, sig.duration)
+                    pixel, images[len(rows)] = pixel_check_with_images(star, sig.period, sig.t0, sig.duration)
                     on_target, off_target = pixel["verdict"] == "on_target", pixel["verdict"] == "off_target"
                     checks = {**checks, "dip_on_target": (on_target, f"{pixel['verdict']} {pixel['offset']} px",
                                                           "hard" if off_target else "soft")}
@@ -146,7 +157,7 @@ def main():
     df = pd.DataFrame(rows)
     df.to_csv(out / "all_signals.csv", index=False)  # kept even if the models fail
     if len(df) and a.tess_models.exists():
-        df = score_with_models(df, paths, a.tess_models, a.tess_results)
+        df = score_with_models(df, paths, images, a.tess_models, a.tess_results)
     df.to_csv(out / "all_signals.csv", index=False)
     pd.DataFrame(searched).to_csv(out / "stars_searched.csv", index=False)
     cands = df[df["passed"]].sort_values("score", ascending=False) if len(df) else df

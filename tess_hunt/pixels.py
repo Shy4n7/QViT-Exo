@@ -16,6 +16,7 @@ from . import cloud_pixels
 
 log = logging.getLogger(__name__)
 
+UNCLEAR = {"verdict": "unclear", "offset": None, "detection": 0.0, "preference": 0.0}
 CUTOUT = 15             # pixels, 21 arcsec each
 PSF_SIGMA = 0.85        # pixels
 GRID = np.arange(1.0, CUTOUT - 2 + 0.05, 0.1)
@@ -70,9 +71,12 @@ def difference_images(time, cube, period, t0, duration):
 
 def locate(time, cube, target_xy, period, t0, duration) -> dict:
     """verdict is on_target, off_target or unclear; offset in pixels."""
-    images = difference_images(time, cube, period, t0, duration)
+    return judge(difference_images(time, cube, period, t0, duration), target_xy)
+
+
+def judge(images, target_xy) -> dict:
     if images is None:
-        return {"verdict": "unclear", "offset": None, "detection": 0.0, "preference": 0.0}
+        return dict(UNCLEAR)
     image, noise, nulls, _ = images
     gain = _spot_fits(image, noise)
     row, col = np.unravel_index(np.argmax(gain), gain.shape)
@@ -128,8 +132,17 @@ def star_pixels(star):
 
 
 def pixel_check(star, period, t0, duration) -> dict:
+    return pixel_check_with_images(star, period, t0, duration)[0]
+
+
+def pixel_check_with_images(star, period, t0, duration) -> tuple[dict, dict | None]:
+    """The verdict, and the images for tess_hunt.image_model (None if there are none)."""
     try:
         time, cube, target = star_pixels(star)
     except Exception as e:
-        return {"verdict": "unclear", "offset": None, "detection": 0.0, "preference": 0.0, "error": str(e)[:120]}
-    return locate(time, cube, target, period, t0, duration)
+        return {**UNCLEAR, "error": str(e)[:120]}, None
+    images = difference_images(time, cube, period, t0, duration)
+    if images is None:
+        return dict(UNCLEAR), None
+    difference, noise, _, average = images
+    return judge(images, target), {"difference": difference, "noise": noise, "average": average, "target": target}
