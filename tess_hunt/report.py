@@ -50,12 +50,14 @@ def write_summary(out_dir, rows, n_by_pool, candidates):
              "Stars searched per pool: " + ", ".join(f"{k}: {v}" for k, v in n_by_pool.items()),
              f"Signals found: {len(rows)}. Passed every hard check: {len(candidates)}.", ""]
     if candidates:
-        lines += ["| TIC | pool | sector | period (d) | T0 (BTJD) | depth (ppm) | dur (h) | SNR | score | neighbour ruled out |",
-                  "|---|---|---|---|---|---|---|---|---|---|"]
+        lines += ["| list | TIC | pool | sector | period (d) | T0 (BTJD) | depth (ppm) | dur (h) | SNR | score | neighbour ruled out | signs of a second star |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for r in candidates:
-            lines.append(f"| {r['tic']} | {r['pool']} | {r['sector']} | {r['period']:.5f} | "
+            signs = r.get("double_star_signs")
+            lines.append(f"| {r.get('list', '')} | {r['tic']} | {r['pool']} | {r['sector']} | {r['period']:.5f} | "
                          f"{r['t0']:.4f} | {r['depth_ppm']:.0f} | {r['dur_h']:.2f} | "
-                         f"{r['snr']:.1f} | {r['score']:.2f} | {NEIGHBOUR_TEXT[r.get('neighbour_ruled_out')]} |")
+                         f"{r['snr']:.1f} | {r['score']:.2f} | {NEIGHBOUR_TEXT[r.get('neighbour_ruled_out')]} | "
+                         f"{'unknown' if signs is None else signs or 'none'} |")
     else:
         lines.append("Nothing survived vetting. That is the usual first-pass result.")
     lines += ["", "Before any CTOI: inspect plots, check the target pixel file for a nearby",

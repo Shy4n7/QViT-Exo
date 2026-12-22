@@ -28,6 +28,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
+from tess_hunt.binaries import add_lists
 from tess_hunt.catalogs import KnownObjects
 from tess_hunt.mast_fast import (candidate_stars, choose, download, products, stars_from_sector,
                                  with_more_sectors)
@@ -162,7 +163,7 @@ def main():
     pd.DataFrame(searched).to_csv(out / "stars_searched.csv", index=False)
     cands = df[df["passed"]].sort_values("score", ascending=False) if len(df) else df
     if len(cands):
-        cands = add_neighbour_check(cands)
+        cands = add_lists(add_neighbour_check(cands))
     cands.to_csv(out / "candidates.csv", index=False)
     write_summary(out, rows, n_by_pool, cands.to_dict("records"))
     print(json.dumps({"stars": n_by_pool, "pool_sectors": pool_info, "signals": len(df),
