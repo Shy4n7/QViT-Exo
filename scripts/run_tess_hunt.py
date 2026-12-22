@@ -31,14 +31,16 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from tess_hunt.binaries import add_lists
 from tess_hunt.catalogs import KnownObjects
 from tess_hunt.folded import save_folded
-from tess_hunt.mast_fast import (candidate_stars, choose, download, products, stars_from_sector,
-                                 with_more_sectors)
+from tess_hunt.mast_fast import candidate_stars, choose, download, products, spoc_sectors, stars_from_lists, with_more_sectors
 from tess_hunt.neighbours import add_neighbour_check
 from tess_hunt.pixels import pixel_check_with_images
 from tess_hunt.report import plot_signal, write_summary
 from tess_hunt.score import baseline_score
 from tess_hunt.sectors import search_star
 from tess_hunt.targets import POOLS
+
+RECENT_SECTORS = 7
+BATCH = 50
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("tess_hunt")
@@ -79,17 +81,21 @@ def score_with_models(df: pd.DataFrame, paths: dict, images: dict, models_dir: P
 
 def search_all(stars, files, author, known, qvit, workers):
     """Search the stars in parallel; yields (star, known objects nearby, results)."""
+    tics = list(files)
     with ProcessPoolExecutor(workers) as pool:
-        near = {tic: known.nearby(stars[tic]["ra"], stars[tic]["dec"]) for tic in files}
-        jobs = {pool.submit(search_star, stars[tic], files[tic], author, near[tic], qvit): tic for tic in files}
-        for job in as_completed(jobs):
-            tic = jobs[job]
-            try:
-                star, _, res = job.result()
-            except Exception as e:
-                log.warning("search failed TIC %s: %s", tic, e)
-                continue
-            yield star, near[tic], res
+        for start in range(0, len(tics), BATCH):  # results hold whole light curves, so few may wait in memory
+            batch = tics[start:start + BATCH]
+            near = {tic: known.nearby(stars[tic]["ra"], stars[tic]["dec"]) for tic in batch}
+            jobs = {pool.submit(search_star, stars[tic], files[tic], author, near[tic], qvit): tic for tic in batch}
+            for job in as_completed(jobs):
+                tic = jobs[job]
+                try:
+                    star, _, res = job.result()
+                except Exception as e:
+                    log.warning("search failed TIC %s: %s", tic, e)
+                    continue
+                yield star, near[tic], res
+            log.info("%d of %d stars searched", start + len(batch), len(tics))
 
 
 def main():
@@ -100,8 +106,6 @@ def main():
     ap.add_argument("--out", default="results/tess_hunt")
     ap.add_argument("--catalog-dir", default="data/catalogs")
     ap.add_argument("--fits-cache", default="data/tess_fits")
-    ap.add_argument("--recent-sector", type=int, default=None,
-                    help="newest TESS-SPOC sector at MAST; recent pool is drawn straight from it")
     ap.add_argument("--checkpoint", default=None, help="QViT-Exo weights (optional)")
     ap.add_argument("--model-type", default="quantum", choices=["quantum", "classical"])
     ap.add_argument("--max-sectors", type=int, default=4, help="TESS-SPOC sectors searched together per star")
@@ -121,14 +125,14 @@ def main():
     rows, n_by_pool, searched, pool_info, paths, images = [], {}, [], {}, {}, {}
     for pool in a.pools:
         author = POOLS[pool]["author"]
-        if pool == "recent" and a.recent_sector:
-            picked = stars_from_sector(a.recent_sector, pool, a.per_pool, known, rng, author)
-            info, cands = f"sector {a.recent_sector}", picked
+        if author == "TESS-SPOC":
+            sectors = POOLS[pool]["sectors"] or spoc_sectors()[-RECENT_SECTORS:]
+            picked, info = stars_from_lists(pool, sectors, a.per_pool, known, rng), f"sectors {sectors[0]}-{sectors[-1]}"
         else:
-            cands = candidate_stars(pool, known, rng, want=max(120, 6 * a.per_pool))
-            picked, info = choose(pool, cands, products(cands, author), a.per_pool, rng)
+            nearby = candidate_stars(pool, known, rng, want=max(120, 2 * a.per_pool))
+            picked, info = choose(nearby, products(nearby, author), a.per_pool, rng), "any sector"
         pool_info[pool] = info
-        log.info("%s: %d stars without a TOI/CTOI/planet, %d picked (%s)", pool, len(cands), len(picked), info)
+        log.info("%s: %d stars without a TOI/CTOI/planet picked (%s)", pool, len(picked), info)
         n_by_pool[pool] = 0
         stars, files = {s["tic"]: s for s in picked}, {}
         multi = author == "TESS-SPOC" and a.max_sectors > 1

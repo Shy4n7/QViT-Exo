@@ -6,6 +6,7 @@ Observations.query_criteria call covers ~100 stars in about a second.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -20,18 +21,34 @@ from .targets import POOLS, _random_coord
 log = logging.getLogger(__name__)
 DL = "https://mast.stsci.edu/api/v0.1/Download/file?uri="
 QUERY_ATTEMPTS = 4
+LISTS = "https://archive.stsci.edu/hlsps/tess-spoc/download_scripts/"
+LIGHT_CURVE = re.compile(r"uri=(mast:\S+?tess_phot_(\d{16})-s\d{4}_tess_v1_lc\.fits)'")
+LIST_PIECE = 10_000  # bytes, some 30 stars
+LISTS_AT_ONCE = 8
+MIN_ATTEMPTS = 60
+DOWNLOADS_AT_ONCE = 8
 PROV = {"TESS-SPOC": "TESS-SPOC", "TGLC": "TGLC"}
 
 
-def candidate_stars(pool, known, rng, want=200, patch_deg=0.1, max_patches=60):
-    """Random sky patches -> TIC dwarfs in the pool's magnitude range, minus known objects."""
+def tic_stars(table, pool, known) -> dict[int, dict]:
+    """The dwarfs of a TIC table in the pool's magnitude range, without known objects."""
+    lo, hi = POOLS[pool]["tmag"]
+    table = table[(table["objType"] == "STAR") & table["Tmag"].between(lo, hi)]
+    if "lumclass" in table:
+        table = table[table["lumclass"].fillna("DWARF") == "DWARF"]
+    return {int(r["ID"]): dict(tic=int(r["ID"]), ra=float(r["ra"]), dec=float(r["dec"]), tmag=float(r["Tmag"]), radius=_f(r.get("rad")),
+                               mass=_f(r.get("mass")), teff=_f(r.get("Teff")), pool=pool, author=POOLS[pool]["author"])
+            for _, r in table.iterrows() if not known.is_known(int(r["ID"]))}
+
+
+def candidate_stars(pool, known, rng, want=200, patch_deg=0.1, per_patch=15):
+    """Stars from random sky patches."""
     import astropy.units as u
     from astropy.coordinates import SkyCoord
     from astroquery.mast import Catalogs
 
-    lo, hi = POOLS[pool]["tmag"]
     stars = {}
-    for _ in range(max_patches):
+    for _ in range(max(MIN_ATTEMPTS, want)):
         if len(stars) >= want:
             break
         ra, dec = _random_coord(rng)
@@ -41,19 +58,61 @@ def candidate_stars(pool, known, rng, want=200, patch_deg=0.1, max_patches=60):
         except Exception as e:
             log.warning("TIC query failed: %s", e)
             continue
-        t = t[(t["objType"] == "STAR") & t["Tmag"].between(lo, hi)]
-        if "lumclass" in t:
-            t = t[t["lumclass"].fillna("DWARF") == "DWARF"]
-        t = t.sample(frac=1, random_state=int(rng.integers(1e9))).head(15)
+        found = tic_stars(t.sample(frac=1, random_state=int(rng.integers(1e9))), pool, known)
+        stars.update(list(found.items())[:per_patch])
         log.info("%s patch: %d stars so far", pool, len(stars))
-        for _, r in t.iterrows():
-            tid = int(r["ID"])
-            if known.is_known(tid):
-                continue
-            stars[tid] = dict(tic=tid, ra=float(r["ra"]), dec=float(r["dec"]), tmag=float(r["Tmag"]),
-                              radius=_f(r.get("rad")), mass=_f(r.get("mass")), teff=_f(r.get("Teff")),
-                              pool=pool, author=POOLS[pool]["author"])
     return stars
+
+
+def _get(url, **headers):
+    for attempt in range(QUERY_ATTEMPTS):
+        try:
+            r = requests.get(url, headers=headers, timeout=60)
+            r.raise_for_status()
+            return r
+        except requests.RequestException as e:
+            if attempt == QUERY_ATTEMPTS - 1:
+                raise
+            log.warning("%s: %s", url, e)
+            time.sleep(5 * (attempt + 1))
+
+
+def spoc_sectors() -> list[int]:
+    """Sectors with TESS-SPOC light curves, oldest first. Numbers above 200 are multi-sector products."""
+    found = {int(s) for s in re.findall(r"_s(\d{4})_tess_v1_dl-lc\.sh", _get(LISTS).text)}
+    return sorted(s for s in found if s <= 200)
+
+
+def stars_from_lists(pool, sectors, n, known, rng) -> list[dict]:
+    """n random stars from the file lists of the given sectors, each with its sector and light curve.
+
+    A list has some 160,000 lines, so only small random pieces of it are read.
+    """
+    from astroquery.mast import Catalogs
+
+    out, sizes = {}, {}
+    for _ in range(max(MIN_ATTEMPTS, n)):
+        if len(out) >= n:
+            break
+        files = {}
+        for sector in rng.choice(sectors, size=LISTS_AT_ONCE):
+            url = f"{LISTS}hlsp_tess-spoc_tess_phot_s{sector:04d}_tess_v1_dl-lc.sh"
+            if sector not in sizes:
+                sizes[sector] = int(_get(url, Range="bytes=0-0").headers["Content-Range"].split("/")[1])
+            start = int(rng.integers(0, max(1, sizes[sector] - LIST_PIECE)))
+            lines = _get(url, Range=f"bytes={start}-{start + LIST_PIECE - 1}").text
+            files.update({int(m[2]): (int(sector), m[1]) for m in LIGHT_CURVE.finditer(lines)})
+        try:
+            table = Catalogs.query_criteria(catalog="Tic", ID=[str(t) for t in files]).to_pandas()
+        except Exception as e:
+            log.warning("TIC query failed: %s", e)
+            continue
+        for tic, star in tic_stars(table, pool, known).items():
+            out.setdefault(tic, {**star, "sector": files[tic][0], "url": files[tic][1]})
+        log.info("%s: %d of %d stars", pool, min(len(out), n), n)
+    tics = list(out)
+    rng.shuffle(tics)
+    return [out[t] for t in tics[:n]]
 
 
 def products(stars, author):
@@ -77,32 +136,15 @@ def products(stars, author):
     return rows
 
 
-def choose(pool, stars, rows, n, rng, recent_window=6):
-    by = {}
-    for tic, sec, url in rows:
-        # sequence numbers above 200 are multi-sector products, not single sectors
-        if tic in stars and url.endswith(".fits") and sec <= 200:
-            by.setdefault(tic, []).append((sec, url))
-    if not by:
-        return [], None
-    if pool == "recent":
-        newest = max(s for v in by.values() for s, _ in v)
-        lo = newest - recent_window
-        pick = {t: max(v) for t, v in by.items() if max(v)[0] >= lo}
-        info = f"sectors {lo}-{newest}"
-    elif pool == "oldest":
-        pick = {t: min(v) for t, v in by.items() if min(v)[0] <= 13}
-        info = "sectors 1-13"
-    else:
-        pick = {t: max(v) for t, v in by.items()}
-        info = "any sector"
-    tics = list(pick)
+def choose(stars, rows, n, rng):
+    """n random stars that have a light curve, each with its newest one."""
+    newest = {}
+    for tic, sector, url in rows:
+        if tic in stars and url.endswith(".fits") and sector <= 200:
+            newest[tic] = max(newest.get(tic, (0, "")), (sector, url))
+    tics = list(newest)
     rng.shuffle(tics)
-    out = []
-    for t in tics[:n]:
-        s = dict(stars[t]); s["sector"], s["url"] = pick[t]
-        out.append(s)
-    return out, info
+    return [{**stars[t], "sector": newest[t][0], "url": newest[t][1]} for t in tics[:n]]
 
 
 def with_more_sectors(picked, rows, limit):
@@ -131,7 +173,7 @@ def download(stars, cache):
         return s, p
 
     ok = []
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(DOWNLOADS_AT_ONCE) as ex:
         for fut in [ex.submit(one, s) for s in stars]:
             try:
                 ok.append(fut.result())
@@ -164,30 +206,3 @@ def _f(x):
         return x if np.isfinite(x) else None
     except (TypeError, ValueError):
         return None
-
-
-def stars_from_sector(sector, pool, n, known, rng, author="TESS-SPOC"):
-    """Pick stars straight from one sector's light-curve list (used for the newest sector)."""
-    from astroquery.mast import Catalogs, Observations
-
-    r = Observations.query_criteria(obs_collection="HLSP", provenance_name=PROV[author],
-                                    sequence_number=sector)
-    urls = {int(str(x["target_name"]).strip()): str(x["dataURL"]) for x in r
-            if str(x["dataURL"]).endswith(".fits")}
-    tics = [t for t in urls if not known.is_known(t)]
-    rng.shuffle(tics)
-    lo, hi = POOLS[pool]["tmag"]
-    out = []
-    for i in range(0, min(len(tics), 3000), 300):
-        cat = Catalogs.query_criteria(catalog="Tic", ID=tics[i:i + 300]).to_pandas()
-        cat = cat[(cat["objType"] == "STAR") & cat["Tmag"].between(lo, hi)]
-        if "lumclass" in cat:
-            cat = cat[cat["lumclass"].fillna("DWARF") == "DWARF"]
-        for _, c in cat.iterrows():
-            t = int(c["ID"])
-            out.append(dict(tic=t, ra=float(c["ra"]), dec=float(c["dec"]), tmag=float(c["Tmag"]),
-                            radius=_f(c.get("rad")), mass=_f(c.get("mass")), teff=_f(c.get("Teff")),
-                            pool=pool, author=author, sector=sector, url=urls[t]))
-            if len(out) >= n:
-                return out
-    return out
