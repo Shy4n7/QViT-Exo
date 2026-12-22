@@ -31,6 +31,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from tess_hunt.catalogs import KnownObjects
 from tess_hunt.mast_fast import (candidate_stars, choose, download, products, stars_from_sector,
                                  with_more_sectors)
+from tess_hunt.neighbours import add_neighbour_check
 from tess_hunt.pixels import pixel_check
 from tess_hunt.report import plot_signal, write_summary
 from tess_hunt.score import baseline_score
@@ -127,7 +128,7 @@ def main():
             n_by_pool[pool] += 1
             searched.append({**{k: v for k, v in star.items() if k != "url"}, "sectors": ";".join(map(str, sorted(files[star["tic"]])))})
             for row, sig, (t, f, flat, pgram, checks) in res:
-                row = {**row, "n_known_within_2arcmin": len(near), "star_radius": star["radius"], "star_teff": star["teff"]}
+                row = {**row, "n_known_within_2arcmin": len(near), "star_radius": star["radius"], "star_teff": star["teff"], "ra": star["ra"], "dec": star["dec"]}
                 star = {**star, **{k: row[k] for k in ("sector", "camera", "ccd")}}
                 if row["passed"]:
                     pixel = pixel_check(star, sig.period, sig.t0, sig.duration)
@@ -149,6 +150,8 @@ def main():
     df.to_csv(out / "all_signals.csv", index=False)
     pd.DataFrame(searched).to_csv(out / "stars_searched.csv", index=False)
     cands = df[df["passed"]].sort_values("score", ascending=False) if len(df) else df
+    if len(cands):
+        cands = add_neighbour_check(cands)
     cands.to_csv(out / "candidates.csv", index=False)
     write_summary(out, rows, n_by_pool, cands.to_dict("records"))
     print(json.dumps({"stars": n_by_pool, "pool_sectors": pool_info, "signals": len(df),
