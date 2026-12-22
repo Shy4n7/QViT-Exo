@@ -110,6 +110,8 @@ def load_inputs(df: pd.DataFrame, paths: dict[int, list[str]], workers: int) -> 
     jobs = [(row, paths[row["tic"]]) for row in df.to_dict("records") if row["tic"] in paths]
     with ProcessPoolExecutor(workers) as pool:
         done = [r for r in pool.map(build_inputs, jobs, chunksize=4) if r is not None]
+    if not done:
+        raise ValueError("no signal could be built")
     rows, images, views, features = zip(*done)
     return pd.DataFrame(rows), {"image": np.stack(images), "views": np.stack(views), "features": np.stack(features)}
 
@@ -131,6 +133,22 @@ def score(split: dict, models_dir: Path, seeds: list[int]) -> dict[str, np.ndarr
         out[arm] = np.mean(runs, axis=0)
     out["trees_cnn"] = (out["boosted_trees"] + out["cnn"]) / 2
     return out
+
+
+def score_signals(signals: pd.DataFrame, paths: dict[int, list[str]], model_dirs: dict[str, Path], workers: int) -> dict[str, pd.DataFrame]:
+    """Planet probability of every hunt signal (columns tic, rank, period, epoch, duration, radius, teff), per model folder."""
+    done = {name: [] for name in model_dirs}
+    signals = signals.assign(row=signals.index)
+    for _, group in signals.groupby("rank"):  # load_inputs takes one signal per star
+        try:
+            rows, inputs = load_inputs(group, paths, workers)
+        except ValueError as e:
+            log.warning("signals not scored: %s", e)
+            continue
+        for name, folder in model_dirs.items():
+            done[name].append(pd.DataFrame(score(inputs, folder, [0, 1, 2]), index=rows["row"]))
+    return {name: pd.concat(parts) if parts else pd.DataFrame(columns=[*ARMS, "trees_cnn"], dtype=float)
+            for name, parts in done.items()}
 
 
 def without_centroid(split: dict) -> dict:
