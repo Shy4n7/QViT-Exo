@@ -6,7 +6,7 @@
 # QViT-Exo: Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867287.svg)](https://doi.org/10.5281/zenodo.21867287)
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
 [![Tests](https://img.shields.io/badge/Tests-263-brightgreen)](tests/)
 ![PyTorch](https://img.shields.io/badge/PyTorch-ViT--B%2F16-EE4C2C)
@@ -175,9 +175,16 @@ paper/                   paper source
 
 ---
 
+## What I learned
+
+- Two models with nearly the same F1 can look very different at one threshold, so precision-recall curves say more than a single recall figure.
+- Conformal prediction gives a coverage target you can check, but the abstention rate has to be reported next to it.
+- A null result needs a sanity check on the test itself. In an earlier version, a correlation of exactly 0.0000 was a sign that the mask was empty.
+- Most periodic dips in TESS data are variable stars or noise, so vetting matters as much as detection.
+
 ## License
 
-MIT License.
+[MIT](LICENSE)
 
 Data: Kepler and TESS data are publicly available from the
 [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/) and

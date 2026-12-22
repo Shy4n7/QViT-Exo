@@ -16,6 +16,8 @@ htmlcov/
 data/tess_fits/
 data/catalogs/
 .venv/
+venv/
+.ruff_cache/
 data/kepler_full/
 data/tess_benchmark/
 data/views/
