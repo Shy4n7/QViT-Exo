@@ -45,11 +45,13 @@
   },
   "trees_cnn": {
     "roc_auc": 0.9306987399770905,
+    "threshold": 0.218379329837845,
     "recall": 0.9381443298969072,
     "false_positive_rate": 0.2896825396825397
   },
   "trees_cnn_and_pixels": {
     "roc_auc": 0.9432444226258659,
+    "threshold": 0.23163879871292434,
     "recall": 0.9450171821305842,
     "false_positive_rate": 0.21428571428571427
   },
