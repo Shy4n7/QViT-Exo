@@ -7,6 +7,9 @@ import numpy as np
 from astropy.timeseries import BoxLeastSquares
 
 DURATIONS_D = np.array([0.03, 0.05, 0.075, 0.1, 0.14, 0.2, 0.28])  # 0.7 h .. 6.7 h
+# Coarser settings for spans of many sectors. Finer ones took four times longer and found no more planets.
+LONG_SPAN_DURATION = 0.2  # days
+LONG_SPAN_OVERSAMPLE = 4
 
 
 @dataclass
@@ -97,10 +100,15 @@ def bls_search(time, flat, noise, min_period=0.5, max_period=None, n_periods=200
         return None
     dy = np.full_like(flat, noise)
     bls = BoxLeastSquares(time, flat, dy)
-    freqs = np.linspace(1 / max_period, 1 / min_period, n_periods)
-    periods = np.sort(1 / freqs)
+    # transits may drift by at most a third of their length over the whole span
+    n_needed = int(3 * baseline / LONG_SPAN_DURATION * np.log(max_period / min_period))
+    long_span = n_needed > n_periods
+    if long_span:
+        periods = np.geomspace(min_period, max_period, n_needed)
+    else:
+        periods = np.sort(1 / np.linspace(1 / max_period, 1 / min_period, n_periods))
     durs = durations[durations < min_period]
-    res = bls.power(periods, durs, objective="likelihood")
+    res = bls.power(periods, durs, objective="likelihood", oversample=LONG_SPAN_OVERSAMPLE if long_span else 10)
     power = np.asarray(res.power)
     i = int(np.nanargmax(power))
     sde = (power[i] - np.nanmean(power)) / np.nanstd(power)
@@ -142,8 +150,9 @@ def refit(time, flux, sig, noise, window=0.75):
     m = transit_mask(time, sig.period, sig.t0, sig.duration, pad=2.0)
     flat = flux / local_quadratic_trend(time, flux, window, exclude=m)
     bls = BoxLeastSquares(time, flat, np.full_like(flat, noise))
-    # fine search around the detection: period +/-0.4%, durations every ~15 min
-    periods = np.linspace(sig.period * 0.996, sig.period * 1.004, 400)
+    # fine search around the detection: period +/-0.4% (less over long spans), durations every ~15 min
+    width = min(0.004, 3 * sig.duration / np.ptp(time))
+    periods = np.linspace(sig.period * (1 - width), sig.period * (1 + width), 400)
     d0 = sig.duration
     durs = np.arange(max(0.02, 0.6 * d0), min(1.6 * d0, 0.12 * periods.min(), 0.3) + 1e-9, 0.005)
     if durs.size == 0:

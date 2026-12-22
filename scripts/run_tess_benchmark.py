@@ -32,6 +32,7 @@ from src.data.dataset import SCALING_FILE
 from src.data.views import FEATURE_NAMES, make_views
 from tess_hunt.catalogs import KnownObjects
 from tess_hunt.mast_fast import download, products, read_lc
+from tess_hunt.sectors import bin_like_kepler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger("tess_benchmark")
@@ -41,7 +42,6 @@ ARMS = ("boosted_trees", "cnn", "vit_classical", "vit_quantum", "vit_control")
 MAX_SECTORS = 4
 FIRST_SECTOR_BTJD, SECTOR_DAYS = 1325.0, 27.4
 BTJD_OFFSET = 2457000.0
-KEPLER_CADENCE = 0.0204  # days
 
 
 def choose_tois(cache: Path, koi_csv: Path, per_class: int, seed: int) -> pd.DataFrame:
@@ -74,13 +74,6 @@ def fetch(df: pd.DataFrame, cache: Path) -> dict[int, list[str]]:
     for star, path in download(wanted, cache):
         paths.setdefault(star["tic"], []).append(str(path))
     return paths
-
-
-def bin_like_kepler(time, *columns):
-    slot = np.floor(time / KEPLER_CADENCE).astype(int)
-    _, inverse = np.unique(slot, return_inverse=True)
-    count = np.bincount(inverse)
-    return [np.bincount(inverse, c) / count for c in (time, *columns)]
 
 
 def build_inputs(job):

@@ -20,4 +20,5 @@ def test_only_the_right_period_at_the_right_time_counts():
 
 
 def test_observable_transits():
-    assert observable_transits({"start": 1499.0, "span": 10.0}, TRUTH) == 3
+    assert observable_transits({"windows": "[[1499.0, 1509.0]]"}, TRUTH) == 3
+    assert observable_transits({"windows": "[[1499.0, 1509.0], [2001.0, 2005.0]]"}, TRUTH) == 4

@@ -19,6 +19,7 @@ import argparse
 import json
 import logging
 import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
@@ -28,12 +29,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from tess_hunt.catalogs import KnownObjects
-from tess_hunt.mast_fast import (candidate_stars, choose, download, products, read_lc,
-                                 stars_from_sector)
-from tess_hunt.pipeline import process
+from tess_hunt.mast_fast import (candidate_stars, choose, download, products, stars_from_sector,
+                                 with_more_sectors)
 from tess_hunt.pixels import pixel_check
 from tess_hunt.report import plot_signal, write_summary
 from tess_hunt.score import baseline_score
+from tess_hunt.sectors import search_star
 from tess_hunt.targets import POOLS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -62,6 +63,21 @@ def score_with_models(df: pd.DataFrame, paths: dict, models_dir: Path, results: 
     return out
 
 
+def search_all(stars, files, author, known, qvit, workers):
+    """Search the stars in parallel; yields (star, known objects nearby, results)."""
+    with ProcessPoolExecutor(workers) as pool:
+        near = {tic: known.nearby(stars[tic]["ra"], stars[tic]["dec"]) for tic in files}
+        jobs = {pool.submit(search_star, stars[tic], files[tic], author, near[tic], qvit): tic for tic in files}
+        for job in as_completed(jobs):
+            tic = jobs[job]
+            try:
+                star, _, res = job.result()
+            except Exception as e:
+                log.warning("search failed TIC %s: %s", tic, e)
+                continue
+            yield star, near[tic], res
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pools", nargs="+", default=list(POOLS))
@@ -74,6 +90,8 @@ def main():
                     help="newest TESS-SPOC sector at MAST; recent pool is drawn straight from it")
     ap.add_argument("--checkpoint", default=None, help="QViT-Exo weights (optional)")
     ap.add_argument("--model-type", default="quantum", choices=["quantum", "classical"])
+    ap.add_argument("--max-sectors", type=int, default=4, help="TESS-SPOC sectors searched together per star")
+    ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--tess-models", type=Path, default=Path("models/tess"))
     ap.add_argument("--tess-results", type=Path, default=Path("results/tess/results.json"))
     a = ap.parse_args()
@@ -98,25 +116,19 @@ def main():
         pool_info[pool] = info
         log.info("%s: %d stars without a TOI/CTOI/planet, %d picked (%s)", pool, len(cands), len(picked), info)
         n_by_pool[pool] = 0
-        for star, path in download(picked, a.fits_cache):
-            try:
-                time, flux, q, cen, hdr = read_lc(path, author)
-            except Exception as e:
-                log.warning("read failed %s: %s", path, e)
-                continue
-            star = {**star, "radius": star.get("radius") or hdr["radius"], "teff": star.get("teff") or hdr["teff"]}
-            if author == "TESS-SPOC":
-                paths[star["tic"]] = [str(path)]
-            near = known.nearby(star["ra"], star["dec"])
-            try:
-                res = process(star, time, flux, q, cen, near, qvit)
-            except Exception as e:
-                log.warning("process failed TIC %s: %s", star["tic"], e)
-                continue
+        stars, files = {s["tic"]: s for s in picked}, {}
+        multi = author == "TESS-SPOC" and a.max_sectors > 1
+        rows_of_picked = products(stars, author) if multi and picked else []
+        for entry, path in download(with_more_sectors(picked, rows_of_picked, a.max_sectors if multi else 1), a.fits_cache):
+            files.setdefault(entry["tic"], {})[entry["file_sector"]] = str(path)
+        if author == "TESS-SPOC":
+            paths.update({tic: list(f.values()) for tic, f in files.items()})
+        for star, near, res in search_all(stars, files, author, known, qvit, a.workers):
             n_by_pool[pool] += 1
-            searched.append({k: v for k, v in star.items() if k != "url"})
+            searched.append({**{k: v for k, v in star.items() if k != "url"}, "sectors": ";".join(map(str, sorted(files[star["tic"]])))})
             for row, sig, (t, f, flat, pgram, checks) in res:
                 row = {**row, "n_known_within_2arcmin": len(near), "star_radius": star["radius"], "star_teff": star["teff"]}
+                star = {**star, **{k: row[k] for k in ("sector", "camera", "ccd")}}
                 if row["passed"]:
                     pixel = pixel_check(star, sig.period, sig.t0, sig.duration)
                     on_target, off_target = pixel["verdict"] == "on_target", pixel["verdict"] == "off_target"

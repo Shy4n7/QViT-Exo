@@ -105,6 +105,20 @@ def choose(pool, stars, rows, n, rng, recent_window=6):
     return out, info
 
 
+def with_more_sectors(picked, rows, limit):
+    """One entry per file: the picked sector of each star, then its nearest other sectors."""
+    others = {}
+    for tic, sector, url in rows:
+        if url.endswith(".fits") and sector <= 200:
+            others.setdefault(tic, {})[sector] = url
+    out = []
+    for star in picked:
+        found = {**others.get(star["tic"], {}), star["sector"]: star["url"]}
+        nearest = sorted(found, key=lambda s: abs(s - star["sector"]))[:limit]
+        out += [{**star, "file_sector": s, "url": found[s]} for s in nearest]
+    return out
+
+
 def download(stars, cache):
     cache = Path(cache); cache.mkdir(parents=True, exist_ok=True)
 
@@ -140,7 +154,7 @@ def read_lc(path, author):
             flux = np.asarray(d["PDCSAP_FLUX"], float)
             q = np.asarray(d["QUALITY"]) != 0
             cen = (np.asarray(d["MOM_CENTR1"], float), np.asarray(d["MOM_CENTR2"], float))
-        info = dict(radius=_f(hd.get("RADIUS")), teff=_f(hd.get("TEFF")))
+        info = dict(radius=_f(hd.get("RADIUS")), teff=_f(hd.get("TEFF")), camera=hd.get("CAMERA"), ccd=hd.get("CCD"))
     return time, flux, q.astype(int), cen, info
 
 

@@ -1,11 +1,12 @@
 """Blind test of the whole hunt: does it rediscover known planets from raw light curves?
 
 Each star of the known-answer test (never used for training) goes through the
-same steps as a hunt star: one sector, search, vetting checks, pixel check,
-models. The steps see brightness, pixels, star size and temperature. The
-catalogue period, epoch and label are only used afterwards to mark the answers.
+same steps as a hunt star: search, vetting checks, pixel check, models. The
+steps see brightness, pixels, star size and temperature. The catalogue period,
+epoch and label are only used afterwards to mark the answers.
 
 python scripts/blind_recovery_tess.py
+python scripts/blind_recovery_tess.py --max-sectors 1 --out results/tess
 """
 from __future__ import annotations
 
@@ -25,9 +26,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from check_pixels_tess import nearest_sectors
 from run_tess_benchmark import choose_tois, score_signals
-from tess_hunt.mast_fast import read_lc
-from tess_hunt.pipeline import process
 from tess_hunt.pixels import pixel_check
+from tess_hunt.sectors import search_star
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger("blind")
@@ -40,19 +40,17 @@ MODEL_SETS = {"kepler": (Path("models/viability"), Path("results/viability/resul
 
 
 def blind_search(job) -> list[dict]:
-    tic, path, sector = job
+    tic, files = job
     try:
-        time, flux, quality, centroid, header = read_lc(path, "TESS-SPOC")
-        with fits.open(path) as h:
+        with fits.open(next(iter(files.values()))) as h:
             ra, dec = float(h[0].header["RA_OBJ"]), float(h[0].header["DEC_OBJ"])
-        found = process({"tic": tic, "sector": sector, "radius": header["radius"]}, time, flux, quality, centroid)
+        star, windows, found = search_star({"tic": tic}, files)
     except Exception as e:
-        return [{"tic": tic, "sector": sector, "error": str(e)[:120]}]
-    span = float(np.nanmax(time) - np.nanmin(time))
-    base = {"tic": tic, "sector": sector, "path": str(path), "ra": ra, "dec": dec, "span": span,
-            "start": float(np.nanmin(time)), **header}
-    return [{**base, "rank": i, "period": sig.period, "epoch": sig.t0, "duration": sig.duration, "snr": sig.snr,
-             "passed_checks": bool(row["passed"]), "failed": row["failed"]} for i, (row, sig, _) in enumerate(found)] or [base]
+        return [{"tic": tic, "error": str(e)[:120]}]
+    base = {"tic": tic, "ra": ra, "dec": dec, "radius": star["radius"], "teff": star["teff"], "windows": json.dumps(windows)}
+    return [{**base, **{k: row[k] for k in ("sector", "camera", "ccd", "sectors")}, "rank": i, "period": sig.period, "epoch": sig.t0,
+             "duration": sig.duration, "snr": sig.snr, "passed_checks": bool(row["passed"]), "failed": row["failed"]}
+            for i, (row, sig, _) in enumerate(found)] or [base]
 
 
 def matches(signal, truth) -> str:
@@ -71,9 +69,10 @@ def matches(signal, truth) -> str:
 
 
 def observable_transits(star, truth) -> int:
-    first = np.ceil((star["start"] - truth["epoch"]) / truth["period"])
-    last = np.floor((star["start"] + star["span"] - truth["epoch"]) / truth["period"])
-    return int(max(last - first + 1, 0))
+    if not isinstance(star.get("windows"), str):
+        return 0
+    phase = (np.array(json.loads(star["windows"])) - truth["epoch"]) / truth["period"]
+    return int(np.maximum(np.floor(phase[:, 1]) - np.ceil(phase[:, 0]) + 1, 0).sum())
 
 
 def mark(signals: pd.DataFrame, answers: pd.DataFrame, out: Path) -> None:
@@ -83,8 +82,7 @@ def mark(signals: pd.DataFrame, answers: pd.DataFrame, out: Path) -> None:
     signals["true_period"] = truth["period"].to_numpy()
     records = truth.to_dict("records")
     signals["match"] = [matches(s, t) for s, t in zip(signals.to_dict("records"), records)]
-    signals["transits_in_data"] = [observable_transits(s, t) if np.isfinite(s.get("span", np.nan)) else 0
-                                   for s, t in zip(signals.to_dict("records"), records)]
+    signals["transits_in_data"] = [observable_transits(s, t) for s, t in zip(signals.to_dict("records"), records)]
     signals.to_csv(out / "blind_recovery_marked.csv", index=False)
 
     report = {}
@@ -109,30 +107,34 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--cache", type=Path, default=Path("data/tess_benchmark"))
     ap.add_argument("--koi-catalog", type=Path, default=Path("data/splits/koi_catalog_raw.csv"))
-    ap.add_argument("--out", type=Path, default=Path("results/tess"))
+    ap.add_argument("--out", type=Path, default=Path("results/tess/multi_sector"))
     ap.add_argument("--mark-only", action="store_true", help="mark the saved answers again")
+    ap.add_argument("--max-sectors", type=int, default=4)
     a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
 
     answers = choose_tois(a.cache / "catalogs", a.koi_catalog, a.per_class, seed=0).set_index("tic")
     if a.mark_only:
         mark(pd.read_csv(a.out / "blind_recovery.csv"), answers, a.out)
         return
     folder, sectors = a.cache / "lightcurves", nearest_sectors(a.cache / "lightcurves")
-    jobs = [(int(t), next(folder.glob(f"*_{t:016d}-s{min(sectors[t]):04d}_*")), min(sectors[t])) for t in answers.index if t in sectors]
-    log.info("%d stars, earliest sector each", len(jobs))
+    jobs = [(int(t), {s: str(next(folder.glob(f"*_{t:016d}-s{s:04d}_*"))) for s in sorted(sectors[t])[:a.max_sectors]})
+            for t in answers.index if t in sectors]
+    log.info("%d stars, up to %d sectors each", len(jobs), a.max_sectors)
     with ProcessPoolExecutor(a.workers) as pool:
         signals = pd.DataFrame([r for rows in pool.map(blind_search, jobs, chunksize=2) for r in rows])
     signals["passed_checks"] = signals["passed_checks"].eq(True)
     log.info("search done, %d signals, %d pass the light-curve checks", signals["period"].notna().sum(), signals["passed_checks"].sum())
 
+    signals.to_csv(a.out / "blind_recovery.csv", index=False)  # kept even if the next steps fail
     passed = signals[signals["passed_checks"]]
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(8) as pool:
         verdicts = list(pool.map(lambda r: pixel_check(r, r["period"], r["epoch"], r["duration"])["verdict"], passed.to_dict("records")))
     signals["pixel"] = pd.Series(verdicts, index=passed.index)
     signals["candidate"] = signals["passed_checks"] & (signals["pixel"] != "off_target")
 
     usable = signals[signals["period"].notna()]
-    done = score_signals(usable, {r.tic: [r.path] for r in usable.itertuples()},
+    done = score_signals(usable, {tic: list(files.values()) for tic, files in jobs},
                          {name: models for name, (models, _) in MODEL_SETS.items()}, a.workers)
     for name, (_, results) in MODEL_SETS.items():
         arms, scores = json.loads(results.read_text())["arms"], done[name]
@@ -141,7 +143,7 @@ def main() -> None:
             signals[f"{name}_{arm}"] = scores[arm] >= threshold
             signals[f"{name}_{arm}_score"] = scores[arm]
 
-    signals.drop(columns="path").to_csv(a.out / "blind_recovery.csv", index=False)
+    signals.to_csv(a.out / "blind_recovery.csv", index=False)
     mark(signals, answers, a.out)
 
 
