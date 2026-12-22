@@ -238,13 +238,13 @@ class TestExtractToiParams:
 # ---------------------------------------------------------------------------
 
 class TestAttentionCoherence:
-    def test_uniform_attention_low_coherence(self):
-        """Uniform attention → coherence = indicator_fraction (small)."""
+    @pytest.mark.parametrize("duration", [0.01, 0.03, 0.076, 0.125, 0.15, 0.3])
+    def test_short_transits_can_pass(self, duration):
+        """Uniform attention scores the masked share of the axis; the mask is never empty."""
         import importlib
         mod = importlib.import_module("scripts.run_tess_search")
-        profile = np.ones(14) / 14.0
-        score = mod._attention_coherence(profile, duration_fraction=0.1)
-        assert 0.0 <= score <= 1.0
+        score = mod._attention_coherence(np.ones(14) / 14.0, duration_fraction=duration)
+        assert 0 < score < 0.5
 
     def test_perfect_coherence(self):
         """All attention on ingress/egress → score near 1."""

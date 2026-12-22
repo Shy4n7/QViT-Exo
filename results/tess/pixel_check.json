@@ -1,0 +1,12 @@
+{
+  "neighbour": {
+    "off_target": 64,
+    "on_target": 70,
+    "unclear": 16
+  },
+  "planet": {
+    "off_target": 3,
+    "on_target": 112,
+    "unclear": 35
+  }
+}

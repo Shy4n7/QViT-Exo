@@ -68,6 +68,7 @@ class ExoplanetViT(nn.Module):
         regression_head: bool = True,
         freeze_backbone: bool = False,
         aux_dim: int = 5,
+        in_chans: int = 2,
     ) -> None:
         super().__init__()
 
@@ -76,7 +77,7 @@ class ExoplanetViT(nn.Module):
         self.backbone = timm.create_model(
             "vit_base_patch16_224",
             pretrained=pretrained,
-            in_chans=2,
+            in_chans=in_chans,
             num_classes=0,
         )
 

@@ -33,7 +33,7 @@ def process(star, time, flux, quality=None, centroid=None, known_nearby=(), qvit
                    **{f"chk_{k}": v[1] for k, v in checks.items()})
         if qvit is not None:
             try:
-                row["qvit_prob"] = qvit(t, flat, sig.period, sig.t0)
+                row["qvit_prob"] = qvit(t, flat, sig.period, sig.t0, sig.duration, star)
             except Exception as e:  # keep the search going if the model fails
                 row["qvit_prob"] = np.nan
                 row["qvit_error"] = str(e)[:120]

@@ -11,6 +11,10 @@ import numpy as np
 from .detect import Signal, transit_mask
 
 RSUN_PER_RJUP = 9.73
+# Both limits were set on labelled TESS stars outside the blind test. The errors
+# assume white noise, so 3 sigma alone rejected a third of the real planets.
+MAX_CENTROID_SIGMA = 8.0
+MIN_ODD_EVEN_DIFFERENCE = 0.10  # fraction of the depth
 
 
 def _sig(a, b):
@@ -52,7 +56,8 @@ def vet(sig: Signal, time, flat, centroid=None, star=None, known_nearby=()):
 
     # 4. odd/even depth (EB at twice the period)
     oe = _sig(st["depth_odd"], st["depth_even"])
-    checks["odd_even<3sig"] = (oe < 3.0, round(oe, 2), "hard")
+    different = abs(st["depth_odd"][0] - st["depth_even"][0]) > MIN_ODD_EVEN_DIFFERENCE * abs(sig.depth)
+    checks["odd_even_equal"] = (not (oe >= 3.0 and different), round(oe, 2), "hard")
 
     # 5. secondary eclipse at phase 0.5
     dp, dpe = st["depth_phased"]
@@ -104,9 +109,9 @@ def vet(sig: Signal, time, flat, centroid=None, star=None, known_nearby=()):
             if a.size > 3 and b.size > 30:
                 cs.append(abs(a.mean() - b.mean()) / (b.std() / np.sqrt(a.size)))
         cshift = float(max(cs)) if cs else np.nan
-        checks["centroid<3sig"] = (not (cshift >= 3.0), None if np.isnan(cshift) else round(cshift, 2), "hard")
+        checks["centroid<8sig"] = (not (cshift >= MAX_CENTROID_SIGMA), None if np.isnan(cshift) else round(cshift, 2), "hard")
     else:
-        checks["centroid<3sig"] = (True, None, "soft")
+        checks["centroid<8sig"] = (True, None, "soft")
 
     # 12. not the same period as a catalogued object within 2 arcmin (contamination)
     hit = None

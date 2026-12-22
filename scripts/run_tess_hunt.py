@@ -25,7 +25,9 @@ from tess_hunt.catalogs import KnownObjects
 from tess_hunt.mast_fast import (candidate_stars, choose, download, products, read_lc,
                                  stars_from_sector)
 from tess_hunt.pipeline import process
+from tess_hunt.pixels import pixel_check
 from tess_hunt.report import plot_signal, write_summary
+from tess_hunt.score import baseline_score
 from tess_hunt.targets import POOLS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -83,6 +85,14 @@ def main():
             searched.append({k: v for k, v in star.items() if k != "url"})
             for row, sig, (t, f, flat, pgram, checks) in res:
                 row["n_known_within_2arcmin"] = len(near)
+                if row["passed"]:
+                    pixel = pixel_check(star, sig.period, sig.t0, sig.duration)
+                    on_target, off_target = pixel["verdict"] == "on_target", pixel["verdict"] == "off_target"
+                    checks = {**checks, "dip_on_target": (on_target, f"{pixel['verdict']} {pixel['offset']} px",
+                                                          "hard" if off_target else "soft")}
+                    row = {**row, "passed": not off_target, "score": baseline_score(sig, checks),
+                           "failed": ";".join(k for k, v in checks.items() if not v[0]),
+                           "chk_dip_on_target": checks["dip_on_target"][1]}
                 rows.append(row)
                 if row["passed"] or row["snr"] >= 10:
                     plot_signal(out / "plots" / f"TIC{star['tic']}_s{star['sector']}_P{sig.period:.3f}.png",
