@@ -1,0 +1,313 @@
+{
+  "stars": {
+    "planets": 240,
+    "false_positives": 268
+  },
+  "failed_pixels": 0,
+  "current": {
+    "sde": 9.0,
+    "odd_even": 0.1,
+    "planets": 180,
+    "false_positives": 41,
+    "unmatched": 26,
+    "value": 113
+  },
+  "best": {
+    "sde": 8.0,
+    "odd_even": 0.15,
+    "planets": 188,
+    "false_positives": 42,
+    "unmatched": 28,
+    "value": 118
+  },
+  "grid": [
+    {
+      "sde": 9.0,
+      "odd_even": 0.1,
+      "planets": 180,
+      "false_positives": 41,
+      "unmatched": 26,
+      "value": 113
+    },
+    {
+      "sde": 9.0,
+      "odd_even": 0.15,
+      "planets": 184,
+      "false_positives": 42,
+      "unmatched": 26,
+      "value": 116
+    },
+    {
+      "sde": 9.0,
+      "odd_even": 0.2,
+      "planets": 184,
+      "false_positives": 45,
+      "unmatched": 26,
+      "value": 113
+    },
+    {
+      "sde": 9.0,
+      "odd_even": 0.3,
+      "planets": 184,
+      "false_positives": 46,
+      "unmatched": 26,
+      "value": 112
+    },
+    {
+      "sde": 9.0,
+      "odd_even": 0.5,
+      "planets": 185,
+      "false_positives": 51,
+      "unmatched": 27,
+      "value": 107
+    },
+    {
+      "sde": 9.0,
+      "odd_even": Infinity,
+      "planets": 187,
+      "false_positives": 51,
+      "unmatched": 27,
+      "value": 109
+    },
+    {
+      "sde": 8.0,
+      "odd_even": 0.1,
+      "planets": 184,
+      "false_positives": 41,
+      "unmatched": 28,
+      "value": 115
+    },
+    {
+      "sde": 8.0,
+      "odd_even": 0.15,
+      "planets": 188,
+      "false_positives": 42,
+      "unmatched": 28,
+      "value": 118
+    },
+    {
+      "sde": 8.0,
+      "odd_even": 0.2,
+      "planets": 188,
+      "false_positives": 45,
+      "unmatched": 28,
+      "value": 115
+    },
+    {
+      "sde": 8.0,
+      "odd_even": 0.3,
+      "planets": 188,
+      "false_positives": 46,
+      "unmatched": 28,
+      "value": 114
+    },
+    {
+      "sde": 8.0,
+      "odd_even": 0.5,
+      "planets": 190,
+      "false_positives": 51,
+      "unmatched": 29,
+      "value": 110
+    },
+    {
+      "sde": 8.0,
+      "odd_even": Infinity,
+      "planets": 192,
+      "false_positives": 51,
+      "unmatched": 29,
+      "value": 112
+    },
+    {
+      "sde": 7.0,
+      "odd_even": 0.1,
+      "planets": 187,
+      "false_positives": 41,
+      "unmatched": 33,
+      "value": 113
+    },
+    {
+      "sde": 7.0,
+      "odd_even": 0.15,
+      "planets": 191,
+      "false_positives": 42,
+      "unmatched": 33,
+      "value": 116
+    },
+    {
+      "sde": 7.0,
+      "odd_even": 0.2,
+      "planets": 191,
+      "false_positives": 45,
+      "unmatched": 33,
+      "value": 113
+    },
+    {
+      "sde": 7.0,
+      "odd_even": 0.3,
+      "planets": 191,
+      "false_positives": 46,
+      "unmatched": 33,
+      "value": 112
+    },
+    {
+      "sde": 7.0,
+      "odd_even": 0.5,
+      "planets": 193,
+      "false_positives": 51,
+      "unmatched": 34,
+      "value": 108
+    },
+    {
+      "sde": 7.0,
+      "odd_even": Infinity,
+      "planets": 195,
+      "false_positives": 51,
+      "unmatched": 34,
+      "value": 110
+    },
+    {
+      "sde": 6.0,
+      "odd_even": 0.1,
+      "planets": 188,
+      "false_positives": 41,
+      "unmatched": 42,
+      "value": 105
+    },
+    {
+      "sde": 6.0,
+      "odd_even": 0.15,
+      "planets": 192,
+      "false_positives": 42,
+      "unmatched": 42,
+      "value": 108
+    },
+    {
+      "sde": 6.0,
+      "odd_even": 0.2,
+      "planets": 192,
+      "false_positives": 45,
+      "unmatched": 42,
+      "value": 105
+    },
+    {
+      "sde": 6.0,
+      "odd_even": 0.3,
+      "planets": 192,
+      "false_positives": 46,
+      "unmatched": 42,
+      "value": 104
+    },
+    {
+      "sde": 6.0,
+      "odd_even": 0.5,
+      "planets": 194,
+      "false_positives": 52,
+      "unmatched": 44,
+      "value": 98
+    },
+    {
+      "sde": 6.0,
+      "odd_even": Infinity,
+      "planets": 196,
+      "false_positives": 52,
+      "unmatched": 44,
+      "value": 100
+    },
+    {
+      "sde": 5.0,
+      "odd_even": 0.1,
+      "planets": 189,
+      "false_positives": 41,
+      "unmatched": 45,
+      "value": 103
+    },
+    {
+      "sde": 5.0,
+      "odd_even": 0.15,
+      "planets": 193,
+      "false_positives": 42,
+      "unmatched": 45,
+      "value": 106
+    },
+    {
+      "sde": 5.0,
+      "odd_even": 0.2,
+      "planets": 193,
+      "false_positives": 45,
+      "unmatched": 45,
+      "value": 103
+    },
+    {
+      "sde": 5.0,
+      "odd_even": 0.3,
+      "planets": 194,
+      "false_positives": 46,
+      "unmatched": 45,
+      "value": 103
+    },
+    {
+      "sde": 5.0,
+      "odd_even": 0.5,
+      "planets": 196,
+      "false_positives": 52,
+      "unmatched": 47,
+      "value": 97
+    },
+    {
+      "sde": 5.0,
+      "odd_even": Infinity,
+      "planets": 198,
+      "false_positives": 52,
+      "unmatched": 47,
+      "value": 99
+    },
+    {
+      "sde": 4.0,
+      "odd_even": 0.1,
+      "planets": 189,
+      "false_positives": 41,
+      "unmatched": 46,
+      "value": 102
+    },
+    {
+      "sde": 4.0,
+      "odd_even": 0.15,
+      "planets": 193,
+      "false_positives": 42,
+      "unmatched": 46,
+      "value": 105
+    },
+    {
+      "sde": 4.0,
+      "odd_even": 0.2,
+      "planets": 193,
+      "false_positives": 45,
+      "unmatched": 46,
+      "value": 102
+    },
+    {
+      "sde": 4.0,
+      "odd_even": 0.3,
+      "planets": 194,
+      "false_positives": 46,
+      "unmatched": 46,
+      "value": 102
+    },
+    {
+      "sde": 4.0,
+      "odd_even": 0.5,
+      "planets": 196,
+      "false_positives": 52,
+      "unmatched": 48,
+      "value": 96
+    },
+    {
+      "sde": 4.0,
+      "odd_even": Infinity,
+      "planets": 198,
+      "false_positives": 52,
+      "unmatched": 48,
+      "value": 98
+    }
+  ]
+}
