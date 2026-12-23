@@ -5,8 +5,8 @@ oldest     Year 1, sectors 1-13 (TESS-SPOC FFI)
 unsearched faint stars (Tmag 13.5-16), below the QLP search limit, using TGLC
            light curves; still checked against TOI and CTOI lists
 
-Stars are drawn from random sky patches with a fixed seed, so a run can be
-repeated. Anything already a TOI, CTOI or known planet is skipped.
+Stars are drawn with a fixed seed, so a run can be repeated: from the file
+lists of the sectors, or from random sky patches for the unsearched pool. Anything already a TOI, CTOI or known planet is skipped.
 """
 from __future__ import annotations
 

@@ -1,0 +1,45 @@
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+
+from tess_hunt import mast_fast
+from tess_hunt.mast_fast import choose, spoc_sectors, stars_from_lists
+
+LINE = ("curl -f --output 's{s:04d}/x_lc.fits' 'https://mast.stsci.edu/api/v0.1/Download/file/?uri=mast:HLSP/tess-spoc/s{s:04d}/"
+        "hlsp_tess-spoc_tess_phot_{t:016d}-s{s:04d}_tess_v1_lc.fits'\n")
+KNOWN = SimpleNamespace(is_known=lambda tic: tic % 10 == 0)
+
+
+def fake_get(url, Range=None):
+    if Range is None:
+        return SimpleNamespace(text="".join(f'<a href="hlsp_tess-spoc_tess_phot_s{s:04d}_tess_v1_dl-lc.sh">' for s in (1, 2, 1751)))
+    sector = int(url.split("_s")[-1][:4])
+    text = "#!/bin/sh\n" + "".join(LINE.format(s=sector, t=1000 * sector + i) for i in range(400))
+    first, last = map(int, Range.removeprefix("bytes=").split("-"))
+    return SimpleNamespace(text=text[first:last + 1], headers={"Content-Range": f"bytes {first}-{last}/{len(text)}"})
+
+
+def fake_tic(catalog, ID):
+    table = pd.DataFrame({"ID": ID, "objType": "STAR", "lumclass": "DWARF", "ra": 1.0, "dec": 2.0,
+                          "Tmag": [20.0 if int(t) % 10 == 1 else 11.0 for t in ID]})
+    return SimpleNamespace(to_pandas=lambda: table)
+
+
+def test_as_many_stars_as_asked_for_are_picked_from_the_lists(monkeypatch):
+    from astroquery.mast import Catalogs
+
+    monkeypatch.setattr(mast_fast, "_get", fake_get)
+    monkeypatch.setattr(Catalogs, "query_criteria", fake_tic)
+    assert spoc_sectors() == [1, 2]
+    stars = stars_from_lists("recent", [1, 2], 300, KNOWN, np.random.default_rng(0))
+    tics = {s["tic"] for s in stars}
+    assert len(stars) == len(tics) == 300
+    assert not {t % 10 for t in tics} & {0, 1}  # known objects and faint stars are left out
+    assert {s["sector"] for s in stars} == {1, 2}
+    assert all(f"{s['tic']:016d}-s{s['sector']:04d}" in s["url"] and s["url"].startswith("mast:") for s in stars)
+
+
+def test_choose_takes_the_newest_light_curve():
+    rows = [(1, 5, "a.fits"), (1, 9, "b.fits"), (1, 1751, "multi.fits"), (2, 3, "c.txt"), (3, 4, "d.fits")]
+    assert choose({1: {"tic": 1}, 2: {"tic": 2}}, rows, 5, np.random.default_rng(0)) == [{"tic": 1, "sector": 9, "url": "b.fits"}]
