@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from tess_hunt import binaries
-from tess_hunt.binaries import STRONG, WORTH_A_LOOK, add_lists, signs
+from tess_hunt.binaries import COLUMNS, STRONG, WORTH_A_LOOK, add_lists, fetch_gaia, signs
 from tess_hunt.report import write_summary
 
 QUIET = {"ruwe": 1.0, "non_single": 0, "rv_amplitude": 3.0, "rv_misfit": 0.5, "rv_constant_probability": 0.6, "rv_visits": 20, "rv_teff": 5500}
@@ -15,6 +15,12 @@ def test_signs():
     assert signs(pd.Series({**QUIET, **CHANGING})) == "changing velocity"
     assert signs(pd.Series({**QUIET, **CHANGING, "rv_visits": 4})) == ""
     assert signs(pd.Series({**dict.fromkeys(QUIET, np.nan), "ruwe": 1.1})) == ""
+
+
+def test_a_star_without_velocities_can_be_checked(monkeypatch):
+    table = pd.DataFrame({"target": [1, 2], "Gmag": [10.0, 11.0], **{c: pd.array([1, pd.NA], dtype="Int64") for c in COLUMNS}})
+    monkeypatch.setattr(binaries, "cone_search", lambda *args: table)
+    assert signs(fetch_gaia(pd.DataFrame()).loc[2]) == ""
 
 
 def test_lists(monkeypatch, tmp_path):
