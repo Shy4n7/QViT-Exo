@@ -6,10 +6,13 @@ from dataclasses import dataclass, field
 import numpy as np
 from astropy.timeseries import BoxLeastSquares
 
+from . import gpu_bls
+
 DURATIONS_D = np.array([0.03, 0.05, 0.075, 0.1, 0.14, 0.2, 0.28])  # 0.7 h .. 6.7 h
 # Coarser settings for spans of many sectors. Finer ones took four times longer and found no more planets.
 LONG_SPAN_DURATION = 0.2  # days
 LONG_SPAN_OVERSAMPLE = 4
+TIE = 1e-5  # far above the rounding errors of the GPU search
 
 
 @dataclass
@@ -90,6 +93,19 @@ def flatten(time, flux, window=0.75, clip_sigma=4.0):
     return keep, flat, mad
 
 
+def box_power(bls, noise, periods, durations, oversample):
+    settings = dict(objective="likelihood", oversample=oversample)
+    if not gpu_bls.enabled():
+        return bls.power(periods, durations, **settings)
+    result = gpu_bls.power(bls.t, bls.y, noise, periods, durations, oversample)
+    # with gaps in the data several periods can fit equally well: exact values decide between them
+    close = np.flatnonzero(result.power >= result.power.max() * (1 - TIE))
+    exact = bls.power(periods[close], durations, **settings)
+    for name in ("power", "transit_time", "duration"):
+        getattr(result, name)[close] = getattr(exact, name)
+    return result
+
+
 def bls_search(time, flat, noise, min_period=0.5, max_period=None, n_periods=20000,
                durations=DURATIONS_D):
     baseline = time.max() - time.min()
@@ -108,7 +124,7 @@ def bls_search(time, flat, noise, min_period=0.5, max_period=None, n_periods=200
     else:
         periods = np.sort(1 / np.linspace(1 / max_period, 1 / min_period, n_periods))
     durs = durations[durations < min_period]
-    res = bls.power(periods, durs, objective="likelihood", oversample=LONG_SPAN_OVERSAMPLE if long_span else 10)
+    res = box_power(bls, noise, periods, durs, LONG_SPAN_OVERSAMPLE if long_span else 10)
     power = np.asarray(res.power)
     i = int(np.nanargmax(power))
     sde = (power[i] - np.nanmean(power)) / np.nanstd(power)
@@ -157,7 +173,7 @@ def refit(time, flux, sig, noise, window=0.75):
     durs = np.arange(max(0.02, 0.6 * d0), min(1.6 * d0, 0.12 * periods.min(), 0.3) + 1e-9, 0.005)
     if durs.size == 0:
         durs = np.array([min(d0, 0.12 * periods.min())])
-    fine = bls.power(periods, durs, objective="likelihood", oversample=20)
+    fine = box_power(bls, noise, periods, durs, 20)
     i = int(np.nanargmax(fine.power))
     sig = Signal(float(fine.period[i]), float(fine.transit_time[i]), float(fine.duration[i]),
                  0, 0, 0, sig.sde)

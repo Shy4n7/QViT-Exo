@@ -20,6 +20,7 @@ import json
 import logging
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import Lock
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from tess_hunt.binaries import add_lists
 from tess_hunt.catalogs import KnownObjects
 from tess_hunt.folded import save_folded
+from tess_hunt.gpu_bls import use_gpu
 from tess_hunt.mast_fast import candidate_stars, choose, download, products, spoc_sectors, stars_from_lists, with_more_sectors
 from tess_hunt.neighbours import add_neighbour_check
 from tess_hunt.repeat import add_repeat_check
@@ -80,10 +82,10 @@ def score_with_models(df: pd.DataFrame, paths: dict, images: dict, models_dir: P
     return out
 
 
-def search_all(stars, files, author, known, qvit, workers):
+def search_all(stars, files, author, known, qvit, workers, gpu=False):
     """Search the stars in parallel; yields (star, known objects nearby, results)."""
     tics = list(files)
-    with ProcessPoolExecutor(workers) as pool:
+    with ProcessPoolExecutor(workers, initializer=use_gpu if gpu else None, initargs=(Lock(),) if gpu else ()) as pool:
         for start in range(0, len(tics), BATCH):  # results hold whole light curves, so few may wait in memory
             batch = tics[start:start + BATCH]
             near = {tic: known.nearby(stars[tic]["ra"], stars[tic]["dec"]) for tic in batch}
@@ -112,6 +114,7 @@ def main():
     ap.add_argument("--model-type", default="quantum", choices=["quantum", "classical"])
     ap.add_argument("--max-sectors", type=int, default=4, help="TESS-SPOC sectors searched together per star, except in the deep pool")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--gpu", action="store_true", help="search on the GPU; more workers load it more, and each needs 1 GB of memory")
     ap.add_argument("--tess-models", type=Path, default=Path("models/tess"))
     ap.add_argument("--tess-results", type=Path, default=Path("results/tess/results.json"))
     a = ap.parse_args()
@@ -144,7 +147,7 @@ def main():
             files.setdefault(entry["tic"], {})[entry["file_sector"]] = str(path)
         if author == "TESS-SPOC":
             paths.update({tic: list(f.values()) for tic, f in files.items()})
-        for star, near, res in search_all(stars, files, author, known, qvit, a.workers):
+        for star, near, res in search_all(stars, files, author, known, qvit, a.workers, a.gpu):
             n_by_pool[pool] += 1
             searched.append({**{k: v for k, v in star.items() if k != "url"}, "sectors": ";".join(map(str, sorted(files[star["tic"]])))})
             for row, sig, (t, f, flat, pgram, checks) in res:
