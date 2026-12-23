@@ -28,7 +28,7 @@ def fetch_gaia(stars: pd.DataFrame) -> pd.DataFrame:
     """stars: tic, ra, dec. The brightest Gaia source at each position, indexed by tic."""
     table = cone_search(stars, CATALOG, ["Gmag", *COLUMNS], RADIUS_ARCSEC)
     table = table.sort_values("Gmag").drop_duplicates("target").set_index("target")
-    return table[list(COLUMNS)].rename(columns=COLUMNS).apply(pd.to_numeric, errors="coerce")
+    return table[list(COLUMNS)].rename(columns=COLUMNS).apply(pd.to_numeric, errors="coerce").astype(float)
 
 
 def signs(star: pd.Series) -> str:
