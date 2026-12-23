@@ -22,6 +22,8 @@ pip install lightkurve astroquery matplotlib pandas
 python scripts/run_tess_hunt.py --per-pool 30 --out results/tess_hunt
 # with your trained QViT-Exo weights as a second opinion
 python scripts/run_tess_hunt.py --per-pool 30 --checkpoint models/quantum_vit/best_model.pt
+# new stars only: leave out those of earlier hunts
+python scripts/run_tess_hunt.py --per-pool 30 --out results/hunt2 --skip results/tess_hunt/stars_searched.csv
 ```
 
 Needs network access to `mast.stsci.edu`, `exofop.ipac.caltech.edu` and

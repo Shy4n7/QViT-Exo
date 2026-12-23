@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
-from tess_hunt import mast_fast
+from tess_hunt import catalogs, mast_fast
 from tess_hunt.mast_fast import choose, spoc_sectors, stars_from_lists
 
 LINE = ("curl -f --output 's{s:04d}/x_lc.fits' 'https://mast.stsci.edu/api/v0.1/Download/file/?uri=mast:HLSP/tess-spoc/s{s:04d}/"
@@ -61,3 +61,13 @@ def test_deep_pool_takes_small_stars_with_many_sectors(monkeypatch):
 def test_choose_takes_the_newest_light_curve():
     rows = [(1, 5, "a.fits"), (1, 9, "b.fits"), (1, 1751, "multi.fits"), (2, 3, "c.txt"), (3, 4, "d.fits")]
     assert choose({1: {"tic": 1}, 2: {"tic": 2}}, rows, 5, np.random.default_rng(0)) == [{"tic": 1, "sector": 9, "url": "b.fits"}]
+
+
+def test_stars_of_earlier_hunts_count_as_known(monkeypatch, tmp_path):
+    monkeypatch.setattr(catalogs, "_get", lambda url, path: pd.DataFrame({"TIC ID": [5], "ra": [1.0], "dec": [2.0]}))
+    files = [tmp_path / "a.csv", tmp_path / "b.csv"]
+    for tic, path in zip((7, 8), files):
+        pd.DataFrame({"tic": [tic], "tmag": [10.0]}).to_csv(path, index=False)
+    known = catalogs.KnownObjects(tmp_path, files)
+    assert [known.is_known(t) for t in (5, 7, 8, 9)] == [True, True, True, False]
+    assert not catalogs.KnownObjects(tmp_path).is_known(7)

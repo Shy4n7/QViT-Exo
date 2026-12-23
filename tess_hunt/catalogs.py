@@ -72,7 +72,8 @@ def _coord(series, hours):
 
 
 class KnownObjects:
-    def __init__(self, cache_dir="data/catalogs"):
+    def __init__(self, cache_dir="data/catalogs", searched=()):
+        """searched: stars_searched.csv files of earlier hunts, whose stars also count as known."""
         c = Path(cache_dir)
         toi = _get(TOI_URL, c / "toi.csv")
         ctoi = _get(CTOI_URL, c / "ctoi.csv")
@@ -90,7 +91,7 @@ class KnownObjects:
                                              "Period"), errors="coerce"),
             }))
         self.df = pd.concat(frames, ignore_index=True)
-        self.tics = set(self.df["tic"].dropna().astype(np.int64))
+        self.tics = set(self.df["tic"].dropna().astype(np.int64)).union(*(pd.read_csv(path)["tic"] for path in searched))
         # ExoFOP RA/Dec may be sexagesimal strings; keep only numeric rows for cone checks
         self.pos = self.df.dropna(subset=["ra", "dec"])
 

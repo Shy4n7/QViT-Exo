@@ -105,6 +105,7 @@ def main():
     ap.add_argument("--per-pool", type=int, default=30)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", default="results/tess_hunt")
+    ap.add_argument("--skip", nargs="+", default=[], help="stars_searched.csv files of earlier hunts: do not search these stars again")
     ap.add_argument("--catalog-dir", default="data/catalogs")
     ap.add_argument("--fits-cache", default="data/tess_fits")
     ap.add_argument("--checkpoint", default=None, help="QViT-Exo weights (optional)")
@@ -116,7 +117,7 @@ def main():
     a = ap.parse_args()
 
     out = Path(a.out); (out / "plots").mkdir(parents=True, exist_ok=True)
-    known = KnownObjects(a.catalog_dir)
+    known = KnownObjects(a.catalog_dir, a.skip)
     qvit = None
     if a.checkpoint:
         from tess_hunt.score import QViTScorer
