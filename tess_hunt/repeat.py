@@ -17,10 +17,9 @@ from .targets import POOLS
 
 log = logging.getLogger(__name__)
 
-MAX_NEW_SECTORS = 12
 SHIFTS = np.linspace(-0.5, 0.5, 5)  # in durations
-ENOUGH_SIGNAL = 7.0  # signal strength the known depth must reach in the new sectors
-# scripts/check_repeats_tess.py: none of 121 planet signals falls below this depth
+ENOUGH_SIGNAL = 5.0  # signal strength the known depth must reach in the new sectors
+# scripts/check_repeats_tess.py: none of 128 planet signals falls below this depth
 MIN_DEPTH_KEPT = 0.5
 REAL_SIGNAL = 4.0  # a dip this clear is real, even if it is shallower
 
@@ -37,9 +36,8 @@ def read(path, author: str):
 
 
 def unused_sectors(rows, tic: int, used: set[int]) -> dict[int, str]:
-    """sector -> file of the nearest sectors that were not searched."""
-    found = {sector: url for t, sector, url in rows if t == tic and sector <= 200 and sector not in used}
-    return {s: found[s] for s in sorted(found, key=lambda s: min(abs(s - u) for u in used))[:MAX_NEW_SECTORS]}
+    """sector -> file of every sector that was not searched."""
+    return {sector: url for t, sector, url in rows if t == tic and sector <= 200 and sector not in used}
 
 
 def _flat(parts):

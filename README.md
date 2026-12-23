@@ -127,7 +127,7 @@ The hunt sorts what it accepts into two lists. "Strong" candidates have a model 
 Two more checks put a candidate on a third list, "ruled out":
 
 - **Known double stars.** The variable star index lists the star, or a neighbour with a matching period, as an eclipsing pair. On the training, validation and calibration stars this marks 122 of 891 false positives and 3 of 838 planets.
-- **The dips do not come back.** Up to 12 sectors that the search did not use are checked at the predicted times, leaving out the deepest dip so that a single glitch does not count. Sectors that TESS-SPOC does not have come from the separate QLP light curves. On validation and calibration stars (`scripts/check_repeats_tess.py`) all 121 planet signals with enough unused data passed, and 7 of 21 unexplained signals were ruled out. Only 5 of those planet signals have a signal strength below 15, so the check is less certain for weak ones. It does not catch double stars, whose dips do come back.
+- **The dips do not come back.** Every sector that the search did not use is checked at the predicted times, leaving out the deepest dip so that a single glitch does not count. Sectors that TESS-SPOC does not have come from the separate QLP light curves. On validation and calibration stars (`scripts/check_repeats_tess.py`) all 128 planet signals with enough unused data passed, and 7 of 22 unexplained signals were ruled out. Only 7 of those planet signals have a signal strength below 15, so the check is less certain for weak ones. It does not catch double stars, whose dips do come back.
 
 Retraining the boosted trees with the Gaia values was tried on validation and calibration stars. It was not clearly better than this simple rule, so the rule was kept.
 
