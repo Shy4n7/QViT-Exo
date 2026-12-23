@@ -27,7 +27,7 @@ LIST_PIECE = 10_000  # bytes, some 30 stars
 LISTS_AT_ONCE = 8
 MIN_ATTEMPTS = 60
 DOWNLOADS_AT_ONCE = 8
-PROV = {"TESS-SPOC": "TESS-SPOC", "TGLC": "TGLC"}
+PROV = {"TESS-SPOC": "TESS-SPOC", "TGLC": "TGLC", "QLP": "QLP"}
 
 
 def tic_stars(table, pool, known) -> dict[int, dict]:
@@ -205,6 +205,11 @@ def read_lc(path, author):
             time = np.asarray(d["time"], float)
             flux = np.asarray(d["cal_aper_flux"], float)
             q = (np.asarray(d["TESS_flags"]) != 0) | (np.asarray(d["TGLC_flags"]) != 0)
+            cen = None
+        elif author == "QLP":
+            time = np.asarray(d["TIME"], float)
+            flux = np.asarray(d["SAP_FLUX"], float)
+            q = np.asarray(d["QUALITY"]) != 0
             cen = None
         else:
             time = np.asarray(d["TIME"], float)
