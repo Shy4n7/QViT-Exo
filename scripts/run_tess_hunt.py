@@ -33,6 +33,7 @@ from tess_hunt.catalogs import KnownObjects
 from tess_hunt.folded import save_folded
 from tess_hunt.mast_fast import candidate_stars, choose, download, products, spoc_sectors, stars_from_lists, with_more_sectors
 from tess_hunt.neighbours import add_neighbour_check
+from tess_hunt.repeat import add_repeat_check
 from tess_hunt.pixels import pixel_check_with_images
 from tess_hunt.report import plot_signal, write_summary
 from tess_hunt.score import baseline_score
@@ -170,7 +171,7 @@ def main():
     pd.DataFrame(searched).to_csv(out / "stars_searched.csv", index=False)
     cands = df[df["passed"]].sort_values("score", ascending=False) if len(df) else df
     if len(cands):
-        cands = add_lists(add_neighbour_check(cands))
+        cands = add_lists(add_repeat_check(add_neighbour_check(cands), a.fits_cache))
     cands.to_csv(out / "candidates.csv", index=False)
     write_summary(out, rows, n_by_pool, cands.to_dict("records"))
     print(json.dumps({"stars": n_by_pool, "pool_sectors": pool_info, "signals": len(df),

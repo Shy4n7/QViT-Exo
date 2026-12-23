@@ -124,11 +124,18 @@ The hunt sorts what it accepts into two lists. "Strong" candidates have a model 
 | Accepted | 214 (73%) | 42 (17%) |
 | On the strong list | 202 (69%) | 17 (7%) |
 
+Two more checks put a candidate on a third list, "ruled out":
+
+- **Known double stars.** The variable star index lists the star, or a neighbour with a matching period, as an eclipsing pair. On the training, validation and calibration stars this marks 122 of 891 false positives and 3 of 838 planets.
+- **The dips do not come back.** Up to 12 sectors that the search did not use are checked at the predicted times, leaving out the deepest dip so that a single glitch does not count. On validation and calibration stars (`scripts/check_repeats_tess.py`) all 56 planet signals with enough unused data passed, and 4 of 14 unexplained signals were ruled out. Only 3 of those planet signals have a signal strength below 15, so the check is less certain for weak ones. It does not catch double stars, whose dips do come back.
+
 Retraining the boosted trees with the Gaia values was tried on validation and calibration stars. It was not clearly better than this simple rule, so the rule was kept.
 
 `scripts/run_triceratops.py` asks a second opinion about the final candidates from [TRICERATOPS](https://github.com/stevengiacalone/triceratops), which calculates how likely a false positive is from the shape of the dip and the stars nearby. It needs its own Python environment (see the script). On 8 known planets and 8 false positives it called 3 planets likely and left 5 unclear, and it flagged 6 false positives and left 2 unclear. Its answer varies from run to run, so the script reports a mean. It is information only: "likely a planet" is not a confirmation.
 
-`run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them. No new planet has been found.
+`run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them.
+
+The largest search so far covered 2,653 stars: 1,000 from the newest sectors, 1,000 from the oldest and 653 faint ones. 28 signals on 25 stars passed the first checks, and the two checks above ruled out 14 of them. None of the rest is convincing: the clearest, on TIC 461713703, is most likely a pair of eclipsing stars according to TRICERATOPS (false positive probability 99%). **No new planet has been found.**
 
 ### Conformal prediction sets on Kepler (90% target)
 

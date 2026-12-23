@@ -41,7 +41,7 @@ def plot_signal(path, star, sig, time, flux, flat, pgram, checks):
     plt.close(fig)
 
 
-NEIGHBOUR_TEXT = {True: "yes", False: "no", None: "unknown"}
+ANSWER = {True: "yes", False: "no", None: "unknown"}
 
 
 def write_summary(out_dir, rows, n_by_pool, candidates):
@@ -50,14 +50,15 @@ def write_summary(out_dir, rows, n_by_pool, candidates):
              "Stars searched per pool: " + ", ".join(f"{k}: {v}" for k, v in n_by_pool.items()),
              f"Signals found: {len(rows)}. Passed every hard check: {len(candidates)}.", ""]
     if candidates:
-        lines += ["| list | TIC | pool | sector | period (d) | T0 (BTJD) | depth (ppm) | dur (h) | SNR | score | neighbour ruled out | signs of a second star |",
-                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        lines += ["| list | TIC | pool | sector | period (d) | T0 (BTJD) | depth (ppm) | dur (h) | SNR | score | neighbour ruled out | signs of a second star | known double star | dips repeat in other sectors |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for r in candidates:
-            signs = r.get("double_star_signs")
+            signs, known = r.get("double_star_signs"), r.get("known_double_star")
             lines.append(f"| {r.get('list', '')} | {r['tic']} | {r['pool']} | {r['sector']} | {r['period']:.5f} | "
                          f"{r['t0']:.4f} | {r['depth_ppm']:.0f} | {r['dur_h']:.2f} | "
-                         f"{r['snr']:.1f} | {r['score']:.2f} | {NEIGHBOUR_TEXT[r.get('neighbour_ruled_out')]} | "
-                         f"{'unknown' if signs is None else signs or 'none'} |")
+                         f"{r['snr']:.1f} | {r['score']:.2f} | {ANSWER[r.get('neighbour_ruled_out')]} | "
+                         f"{'unknown' if signs is None else signs or 'none'} | "
+                         f"{'unknown' if known is None else known or 'no'} | {ANSWER[r.get('repeats')]} |")
     else:
         lines.append("Nothing survived vetting. That is the usual first-pass result.")
     lines += ["", "Before any CTOI: inspect plots, check the target pixel file for a nearby",

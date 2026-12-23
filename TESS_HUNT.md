@@ -37,10 +37,10 @@ Tests (no network): `pytest tests/test_tess_hunt.py --noconftest -o addopts=""`
 3. Search: Box Least Squares, 0.5 d to half the baseline, up to 2 signals per star.
 4. Refit: re-detrend with transits masked, fine period/duration grid, so depths
    are not biased low.
-5. Vet (hard checks must all pass): SNR >= 7.1, SDE >= 9, >= 2 transits, no
-   single event dominates, odd/even depth < 3 sigma, secondary eclipse < 3 sigma,
+5. Vet (hard checks must all pass): SNR >= 7.1, SDE >= 8, >= 2 transits, no
+   single event dominates, odd/even depth < 3 sigma or 15%, secondary eclipse < 3 sigma,
    depth < 5%, implied radius < 2 Jupiter radii, duty cycle < 0.15, box beats a
-   sinusoid, centroid shift < 3 sigma (when centroids exist), no catalogued
+   sinusoid, centroid shift < 8 sigma (when centroids exist), no catalogued
    object within 2' at the same period or a simple multiple. Soft flags:
    duration too long for the star, transits at data-gap edges.
 6. Score: transparent baseline score from SNR and checks. If a checkpoint is
