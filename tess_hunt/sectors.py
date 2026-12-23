@@ -14,6 +14,7 @@ log = logging.getLogger(__name__)
 KEPLER_CADENCE = 0.0204  # days, also about the slowest TESS full-frame cadence
 MIN_POINTS = 100
 ENOUGH_TRANSITS = 3
+MAX_PERIOD = 55.0  # days, about half of four sectors; longer orbits make a search of many sectors very slow
 
 
 def bin_like_kepler(time, *columns):
@@ -71,7 +72,7 @@ def search_star(star, files: dict[int, str], author="TESS-SPOC", known_nearby=()
         found = process(star, time, flux, quality, centroid, known_nearby, qvit)
     else:
         time, flux, centroid, observed = join_sectors(parts.values())
-        found = process(star, time, flux, None, centroid, known_nearby, qvit, max_period=observed / 2)
+        found = process(star, time, flux, None, centroid, known_nearby, qvit, max_period=min(observed / 2, MAX_PERIOD))
     times = {s: p[0][np.isfinite(p[0]) & np.isfinite(p[1])] for s, p in parts.items()}
     times = {s: t for s, t in times.items() if len(t)}
     windows = [(float(t.min()), float(t.max())) for t in times.values()]

@@ -36,6 +36,8 @@ def tic_stars(table, pool, known) -> dict[int, dict]:
     table = table[(table["objType"] == "STAR") & table["Tmag"].between(lo, hi)]
     if "lumclass" in table:
         table = table[table["lumclass"].fillna("DWARF") == "DWARF"]
+    if "radius" in POOLS[pool]:
+        table = table[table["rad"].astype(float).between(*POOLS[pool]["radius"])]
     return {int(r["ID"]): dict(tic=int(r["ID"]), ra=float(r["ra"]), dec=float(r["dec"]), tmag=float(r["Tmag"]), radius=_f(r.get("rad")),
                                mass=_f(r.get("mass")), teff=_f(r.get("Teff")), pool=pool, author=POOLS[pool]["author"])
             for _, r in table.iterrows() if not known.is_known(int(r["ID"]))}
@@ -83,6 +85,15 @@ def spoc_sectors() -> list[int]:
     return sorted(s for s in found if s <= 200)
 
 
+def seen_often(stars: dict[int, dict], pool: dict) -> dict[int, dict]:
+    """The stars with enough sectors for the pool."""
+    sectors = {}
+    for tic, sector, _ in products(stars, pool["author"]):
+        if sector <= 200:
+            sectors.setdefault(tic, set()).add(sector)
+    return {t: s for t, s in stars.items() if len(sectors.get(t, ())) >= pool["n_sectors"]}
+
+
 def stars_from_lists(pool, sectors, n, known, rng) -> list[dict]:
     """n random stars from the file lists of the given sectors, each with its sector and light curve.
 
@@ -107,7 +118,10 @@ def stars_from_lists(pool, sectors, n, known, rng) -> list[dict]:
         except Exception as e:
             log.warning("TIC query failed: %s", e)
             continue
-        for tic, star in tic_stars(table, pool, known).items():
+        found = tic_stars(table, pool, known)
+        if "n_sectors" in POOLS[pool]:
+            found = seen_often(found, POOLS[pool])
+        for tic, star in found.items():
             out.setdefault(tic, {**star, "sector": files[tic][0], "url": files[tic][1]})
         log.info("%s: %d of %d stars", pool, min(len(out), n), n)
     tics = list(out)

@@ -40,6 +40,24 @@ def test_as_many_stars_as_asked_for_are_picked_from_the_lists(monkeypatch):
     assert all(f"{s['tic']:016d}-s{s['sector']:04d}" in s["url"] and s["url"].startswith("mast:") for s in stars)
 
 
+def test_deep_pool_takes_small_stars_with_many_sectors(monkeypatch):
+    from astroquery.mast import Catalogs
+
+    def tic_with_sizes(catalog, ID):
+        table = fake_tic(catalog, ID).to_pandas()
+        return SimpleNamespace(to_pandas=lambda: table.assign(rad=[5.0 if int(t) % 10 == 2 else 1.0 for t in ID]))
+
+    def sectors(stars, author):
+        return [(t, s, "lc.fits") for t in stars for s in (*range(1, 24 if t % 10 == 3 else 25), 1751)]
+
+    monkeypatch.setattr(mast_fast, "_get", fake_get)
+    monkeypatch.setattr(mast_fast, "products", sectors)
+    monkeypatch.setattr(Catalogs, "query_criteria", tic_with_sizes)
+    stars = stars_from_lists("deep", [1, 2], 100, KNOWN, np.random.default_rng(0))
+    assert len(stars) == 100
+    assert not {s["tic"] % 10 for s in stars} & {0, 1, 2, 3}  # known, faint, too large, too few sectors
+
+
 def test_choose_takes_the_newest_light_curve():
     rows = [(1, 5, "a.fits"), (1, 9, "b.fits"), (1, 1751, "multi.fits"), (2, 3, "c.txt"), (3, 4, "d.fits")]
     assert choose({1: {"tic": 1}, 2: {"tic": 2}}, rows, 5, np.random.default_rng(0)) == [{"tic": 1, "sector": 9, "url": "b.fits"}]

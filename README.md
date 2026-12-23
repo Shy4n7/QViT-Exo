@@ -133,7 +133,7 @@ Retraining the boosted trees with the Gaia values was tried on validation and ca
 
 `scripts/run_triceratops.py` asks a second opinion about the final candidates from [TRICERATOPS](https://github.com/stevengiacalone/triceratops), which calculates how likely a false positive is from the shape of the dip and the stars nearby. It needs its own Python environment (see the script). On 8 known planets and 8 false positives it called 3 planets likely and left 5 unclear, and it flagged 6 false positives and left 2 unclear. Its answer varies from run to run, so the script reports a mean. It is information only: "likely a planet" is not a confirmation.
 
-`run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them.
+`run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`; 24 in the `deep` pool), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them.
 
 The largest search so far covered 2,653 stars: 1,000 from the newest sectors, 1,000 from the oldest and 653 faint ones. 28 signals on 25 stars passed the first checks, and the two checks above ruled out 14 of them. None of the rest is convincing: the clearest, on TIC 461713703, is most likely a pair of eclipsing stars according to TRICERATOPS (false positive probability 99%). **No new planet has been found.**
 
@@ -150,6 +150,18 @@ The largest search so far covered 2,653 stars: 1,000 from the newest sectors, 1,
 | 7 to 12 | 126 | 122 (97%) | 106 (84%) | 106 (84%) |
 
 Most planets below 2.5 Earth radii are lost in the search itself: their dips are too faint in four sectors.
+
+Searching more sectors helps. 200 artificial planets with periods of 1 to 25 days were hidden in 50 bright, small stars without known planets, and the same light curves were searched with 4, 12 and 24 sectors. The numbers are planets that were found and passed the vetting checks; the models were not used here.
+
+| Planet radius (Earth = 1) | Hidden | 4 sectors | 12 sectors | 24 sectors |
+|---|---|---|---|---|
+| 0.8 to 1.25 | 58 | 2 | 5 | 10 |
+| 1.25 to 1.75 | 41 | 1 | 3 | 10 |
+| 1.75 to 2.5 | 49 | 19 | 25 | 30 |
+| 2.5 to 4 | 52 | 33 | 37 | 39 |
+| All | 200 | 55 (28%) | 70 (35%) | 89 (45%) |
+
+Without a hidden planet, the same 50 stars gave 10, 6 and 11 signals that pass these checks, so the number of false alarms stays about the same. The `deep` pool of the hunt uses this: bright, small stars, with 24 sectors searched together.
 
 ### Conformal prediction sets on Kepler (90% target)
 
@@ -196,6 +208,7 @@ python scripts/blind_recovery_tess.py             # does the search rediscover k
 python scripts/check_pixels_tess.py               # tests the pixel check
 python scripts/check_neighbours_tess.py           # tests the neighbour check
 python scripts/injection_test_tess.py             # how small a planet can the search find?
+python scripts/more_sectors_test_tess.py results/tess_hunt  # do more sectors help? Needs a finished hunt
 ```
 
 Results are written to `results/viability/` (Kepler, and Kepler models on TESS) and `results/tess/`. On an RTX 3050 Laptop GPU (4 GB), the Kepler training takes about two and a half hours. Each script lists its options with `--help`.

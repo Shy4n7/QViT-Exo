@@ -3,13 +3,14 @@
 `tess_hunt/` searches TESS light curves of stars that are not yet TOIs, CTOIs
 or known planets, and vets every signal it finds for false positives.
 
-## Three pools
+## Four pools
 
 | Pool | Light curves | Brightness | Why |
 |---|---|---|---|
 | `recent` | TESS-SPOC FFI, newest sectors | Tmag 9-13.5 | fresh data, little time for others to search |
 | `oldest` | TESS-SPOC FFI, sectors 1-13 | Tmag 9-13.5 | Year 1, now with 6 years of later sectors to confirm |
 | `unsearched` | TGLC FFI | Tmag 13.5-16 | below the QLP search limit, rarely searched |
+| `deep` | TESS-SPOC FFI, 24 sectors together | Tmag 6-11.5, 0.3-1.5 solar radii | finds smaller planets |
 
 "Unsearched" means no TOI or CTOI and fainter than the main QLP search; it
 does not prove no one has ever looked.
@@ -34,7 +35,7 @@ Tests (no network): `pytest tests/test_tess_hunt.py --noconftest -o addopts=""`
 
 1. Clean: drop flagged cadences, normalise.
 2. Detrend: sliding quadratic fit (0.75-day window) with clipping.
-3. Search: Box Least Squares, 0.5 d to half the baseline, up to 2 signals per star.
+3. Search: Box Least Squares, 0.5 d to half the observed time (at most 55 d), up to 2 signals per star.
 4. Refit: re-detrend with transits masked, fine period/duration grid, so depths
    are not biased low.
 5. Vet (hard checks must all pass): SNR >= 7.1, SDE >= 8, >= 2 transits, no

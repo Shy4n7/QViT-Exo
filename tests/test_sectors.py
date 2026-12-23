@@ -1,5 +1,6 @@
 import numpy as np
 
+from tess_hunt import sectors
 from tess_hunt.detect import Signal
 from tess_hunt.mast_fast import with_more_sectors
 from tess_hunt.pipeline import process
@@ -26,6 +27,15 @@ def test_long_period_planet_is_found_across_distant_sectors():
     row = max(rows, key=lambda r: r[0]["snr"])[0]
     assert abs(row["period"] - PERIOD) < 0.01
     assert row["passed"], row["failed"]
+
+
+def test_many_sectors_do_not_search_very_long_orbits(monkeypatch):
+    searched = []
+    monkeypatch.setattr(sectors, "read_lc", lambda path, author: (*one_sector(27 * path, 1.0, 50, path), {"camera": 1, "ccd": 1, "radius": 1.0, "teff": 5000}))
+    monkeypatch.setattr(sectors, "process", lambda *args, max_period: searched.append(max_period) or [])
+    for n in (2, 6):
+        sectors.search_star(STAR, dict(enumerate(range(n))))
+    assert 26 < searched[0] < 28 and searched[1] == sectors.MAX_PERIOD
 
 
 def test_pixel_check_uses_the_earliest_sector_with_enough_transits():
