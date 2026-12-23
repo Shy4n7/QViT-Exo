@@ -109,7 +109,7 @@ def main():
     ap.add_argument("--fits-cache", default="data/tess_fits")
     ap.add_argument("--checkpoint", default=None, help="QViT-Exo weights (optional)")
     ap.add_argument("--model-type", default="quantum", choices=["quantum", "classical"])
-    ap.add_argument("--max-sectors", type=int, default=4, help="TESS-SPOC sectors searched together per star")
+    ap.add_argument("--max-sectors", type=int, default=4, help="TESS-SPOC sectors searched together per star, except in the deep pool")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--tess-models", type=Path, default=Path("models/tess"))
     ap.add_argument("--tess-results", type=Path, default=Path("results/tess/results.json"))
@@ -136,9 +136,10 @@ def main():
         log.info("%s: %d stars without a TOI/CTOI/planet picked (%s)", pool, len(picked), info)
         n_by_pool[pool] = 0
         stars, files = {s["tic"]: s for s in picked}, {}
-        multi = author == "TESS-SPOC" and a.max_sectors > 1
+        n_sectors = POOLS[pool].get("n_sectors", a.max_sectors)
+        multi = author == "TESS-SPOC" and n_sectors > 1
         rows_of_picked = products(stars, author) if multi and picked else []
-        for entry, path in download(with_more_sectors(picked, rows_of_picked, a.max_sectors if multi else 1), a.fits_cache):
+        for entry, path in download(with_more_sectors(picked, rows_of_picked, n_sectors if multi else 1), a.fits_cache):
             files.setdefault(entry["tic"], {})[entry["file_sector"]] = str(path)
         if author == "TESS-SPOC":
             paths.update({tic: list(f.values()) for tic, f in files.items()})
