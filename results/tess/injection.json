@@ -1,0 +1,147 @@
+{
+  "planets": 580,
+  "stars": 290,
+  "failed_runs": 0,
+  "table": [
+    {
+      "radius_earth": [
+        0.8,
+        1.5
+      ],
+      "period_days": [
+        1.0,
+        4.0
+      ],
+      "planets": 65,
+      "found": 5,
+      "passed_checks": 4,
+      "accepted": 4
+    },
+    {
+      "radius_earth": [
+        0.8,
+        1.5
+      ],
+      "period_days": [
+        4.0,
+        13.0
+      ],
+      "planets": 52,
+      "found": 3,
+      "passed_checks": 3,
+      "accepted": 3
+    },
+    {
+      "radius_earth": [
+        1.5,
+        2.5
+      ],
+      "period_days": [
+        1.0,
+        4.0
+      ],
+      "planets": 53,
+      "found": 21,
+      "passed_checks": 15,
+      "accepted": 15
+    },
+    {
+      "radius_earth": [
+        1.5,
+        2.5
+      ],
+      "period_days": [
+        4.0,
+        13.0
+      ],
+      "planets": 48,
+      "found": 19,
+      "passed_checks": 13,
+      "accepted": 13
+    },
+    {
+      "radius_earth": [
+        2.5,
+        4.0
+      ],
+      "period_days": [
+        1.0,
+        4.0
+      ],
+      "planets": 47,
+      "found": 34,
+      "passed_checks": 30,
+      "accepted": 28
+    },
+    {
+      "radius_earth": [
+        2.5,
+        4.0
+      ],
+      "period_days": [
+        4.0,
+        13.0
+      ],
+      "planets": 47,
+      "found": 25,
+      "passed_checks": 19,
+      "accepted": 19
+    },
+    {
+      "radius_earth": [
+        4.0,
+        7.0
+      ],
+      "period_days": [
+        1.0,
+        4.0
+      ],
+      "planets": 71,
+      "found": 65,
+      "passed_checks": 58,
+      "accepted": 54
+    },
+    {
+      "radius_earth": [
+        4.0,
+        7.0
+      ],
+      "period_days": [
+        4.0,
+        13.0
+      ],
+      "planets": 71,
+      "found": 60,
+      "passed_checks": 56,
+      "accepted": 56
+    },
+    {
+      "radius_earth": [
+        7.0,
+        12.0
+      ],
+      "period_days": [
+        1.0,
+        4.0
+      ],
+      "planets": 65,
+      "found": 65,
+      "passed_checks": 60,
+      "accepted": 60
+    },
+    {
+      "radius_earth": [
+        7.0,
+        12.0
+      ],
+      "period_days": [
+        4.0,
+        13.0
+      ],
+      "planets": 61,
+      "found": 57,
+      "passed_checks": 46,
+      "accepted": 46
+    }
+  ]
+}
