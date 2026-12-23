@@ -24,6 +24,8 @@ python scripts/run_tess_hunt.py --per-pool 30 --out results/tess_hunt
 python scripts/run_tess_hunt.py --per-pool 30 --checkpoint models/quantum_vit/best_model.pt
 # new stars only: leave out those of earlier hunts
 python scripts/run_tess_hunt.py --per-pool 30 --out results/hunt2 --skip results/tess_hunt/stars_searched.csv
+# search on an NVIDIA GPU: same results, faster for many sectors
+python scripts/run_tess_hunt.py --pools deep --per-pool 30 --gpu --workers 2
 ```
 
 Needs network access to `mast.stsci.edu`, `exofop.ipac.caltech.edu` and
