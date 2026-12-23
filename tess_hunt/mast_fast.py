@@ -132,7 +132,8 @@ def products(stars, author):
             log.error("no product list for %d stars", len(ids[i:i + 100]))
             continue
         for x in r:
-            rows.append((int(str(x["target_name"]).strip()), int(x["sequence_number"]), str(x["dataURL"])))
+            if str(x["dataURL"]).endswith("lc.fits"):  # multi-sector reports carry the number of a single sector
+                rows.append((int(str(x["target_name"]).strip()), int(x["sequence_number"]), str(x["dataURL"])))
     return rows
 
 

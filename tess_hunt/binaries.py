@@ -1,8 +1,10 @@
-"""Signs in Gaia DR3 that a star is really two stars, and the two candidate lists.
+"""Signs in Gaia DR3 that a star is really two stars, known eclipsing double stars, and the candidate lists.
 
 The limits were chosen on the training stars of scripts/train_tess.py, where
 they mark 29% of the false positives and 2% of the planets. Planets do exist in
-double stars, so a sign only moves a candidate to the second list.
+double stars, so a sign only moves a candidate to the second list. A candidate
+that is a known eclipsing double star, or whose dips do not come back in other
+sectors, is ruled out.
 """
 from __future__ import annotations
 
@@ -21,7 +23,10 @@ COLUMNS = {"RUWE": "ruwe", "NSS": "non_single", "RVamp": "rv_amplitude", "RVgof"
 MAX_RUWE = 2.0
 MAX_RV_AMPLITUDE = 20.0  # km/s
 STRONG_SCORE = 0.4       # chosen on the validation and calibration stars
-STRONG, WORTH_A_LOOK = "strong", "worth a look"
+STRONG, WORTH_A_LOOK, RULED_OUT = "strong", "worth a look", "ruled out"
+
+VARIABLES = "B/vsx/vsx"  # the TESS eclipsing binary catalogue (J/ApJS/258/16) also lists many planets
+SAME_STAR_ARCSEC, LIGHT_ARCSEC = 4.0, 63.0  # three pixels can still add light
 
 
 def fetch_gaia(stars: pd.DataFrame) -> pd.DataFrame:
@@ -41,8 +46,28 @@ def signs(star: pd.Series) -> str:
     return ", ".join(name for name, seen in found.items() if seen)
 
 
+def fetch_eclipsing(stars: pd.DataFrame) -> pd.DataFrame:
+    """stars: tic, ra, dec. Eclipsing double stars of the variable star index around them: target, distance (arcsec), name, period."""
+    try:
+        table = cone_search(stars, VARIABLES, ["_r", "Name", "Period", "Type"], LIGHT_ARCSEC)
+    except LookupError:
+        return pd.DataFrame(columns=["target", "distance", "name", "period"])
+    kinds = table["Type"].astype(str)
+    table = table[kinds.str.startswith("E") & ~kinds.str.contains("EP|BD")]  # transiting planets and brown dwarfs
+    return pd.DataFrame({"target": table["target"], "distance": table["_r"].astype(float), "name": table["Name"].astype(str).str.strip(),
+                         "period": pd.to_numeric(table["Period"], errors="coerce").astype(float)})
+
+
+def known_eclipsing(candidate: pd.Series, eclipsing: pd.DataFrame) -> str:
+    """The name of the known double star that explains the dips, or an empty string."""
+    near = eclipsing[eclipsing["target"] == candidate["tic"]]
+    same_period = sum((near["period"] / candidate["period"] / ratio - 1).abs() < 0.005 for ratio in (0.5, 1, 2)) > 0
+    explains = near[(near["distance"] <= SAME_STAR_ARCSEC) | same_period]
+    return explains["name"].iloc[0] if len(explains) else ""
+
+
 def add_lists(candidates: pd.DataFrame) -> pd.DataFrame:
-    """candidates: tic, ra, dec and maybe model_prob. Adds double_star_signs (None if unknown) and list.
+    """candidates: tic, ra, dec, period and maybe model_prob and repeats. Adds double_star_signs, known_double_star (None if unknown) and list.
 
     Strong candidates have a high model score and a Gaia entry without any sign.
     """
@@ -53,6 +78,15 @@ def add_lists(candidates: pd.DataFrame) -> pd.DataFrame:
         gaia = pd.DataFrame(columns=list(COLUMNS.values()))
     found = [signs(gaia.loc[t]) if t in gaia.index else None for t in candidates["tic"]]
     scores = candidates["model_prob"] if "model_prob" in candidates else [float("nan")] * len(candidates)
-    lists = [STRONG if sign == "" and score >= STRONG_SCORE else WORTH_A_LOOK for sign, score in zip(found, scores)]
-    out = candidates.assign(double_star_signs=pd.Series(found, index=candidates.index, dtype=object), list=lists)
-    return out.sort_values("list", kind="stable")
+    try:
+        eclipsing = fetch_eclipsing(candidates[["tic", "ra", "dec"]].drop_duplicates("tic"))
+        known = [known_eclipsing(row, eclipsing) for _, row in candidates.iterrows()]
+    except Exception as e:
+        log.warning("known double star check skipped: %s", e)
+        known = [None] * len(candidates)
+    back = candidates["repeats"] if "repeats" in candidates else [None] * len(candidates)
+    lists = [RULED_OUT if star or again is False else STRONG if sign == "" and score >= STRONG_SCORE else WORTH_A_LOOK
+             for sign, score, star, again in zip(found, scores, known, back)]
+    out = candidates.assign(double_star_signs=pd.Series(found, index=candidates.index, dtype=object),
+                            known_double_star=pd.Series(known, index=candidates.index, dtype=object), list=lists)
+    return out.sort_values("list", kind="stable", key=lambda names: names.map([STRONG, WORTH_A_LOOK, RULED_OUT].index))
