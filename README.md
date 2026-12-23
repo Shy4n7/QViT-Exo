@@ -137,6 +137,20 @@ Retraining the boosted trees with the Gaia values was tried on validation and ca
 
 The largest search so far covered 2,653 stars: 1,000 from the newest sectors, 1,000 from the oldest and 653 faint ones. 28 signals on 25 stars passed the first checks, and the two checks above ruled out 14 of them. None of the rest is convincing: the clearest, on TIC 461713703, is most likely a pair of eclipsing stars according to TRICERATOPS (false positive probability 99%). **No new planet has been found.**
 
+### How small a planet can the search find?
+
+580 artificial planets with periods of 1 to 13 days were hidden in the light curves of 290 test stars, whose real transits were cut out, and searched with up to four sectors. The pixel check and the image model are left out, because the camera images do not contain the planet.
+
+| Planet radius (Earth = 1) | Hidden | Signal found | Passes the vetting checks | Model also says planet |
+|---|---|---|---|---|
+| 0.8 to 1.5 | 117 | 8 (7%) | 7 (6%) | 7 (6%) |
+| 1.5 to 2.5 | 101 | 40 (40%) | 28 (28%) | 28 (28%) |
+| 2.5 to 4 | 94 | 59 (63%) | 49 (52%) | 47 (50%) |
+| 4 to 7 | 142 | 125 (88%) | 114 (80%) | 110 (77%) |
+| 7 to 12 | 126 | 122 (97%) | 106 (84%) | 106 (84%) |
+
+Most planets below 2.5 Earth radii are lost in the search itself: their dips are too faint in four sectors.
+
 ### Conformal prediction sets on Kepler (90% target)
 
 | Model | ECE | Coverage | Abstained | FPR, all | FPR, when confident |
@@ -181,6 +195,7 @@ python scripts/train_pixel_vit.py                 # trains and tests the image m
 python scripts/blind_recovery_tess.py             # does the search rediscover known planets?
 python scripts/check_pixels_tess.py               # tests the pixel check
 python scripts/check_neighbours_tess.py           # tests the neighbour check
+python scripts/injection_test_tess.py             # how small a planet can the search find?
 ```
 
 Results are written to `results/viability/` (Kepler, and Kepler models on TESS) and `results/tess/`. On an RTX 3050 Laptop GPU (4 GB), the Kepler training takes about two and a half hours. Each script lists its options with `--help`.
