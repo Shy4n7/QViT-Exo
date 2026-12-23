@@ -1,6 +1,7 @@
 """Do the dips come back on schedule in sectors that the search did not use?
 
-A planet must dip again, while noise and single glitches do not.
+A planet must dip again, while noise and single glitches do not. Sectors that
+the source of the search does not have are taken from QLP.
 """
 from __future__ import annotations
 
@@ -19,9 +20,20 @@ log = logging.getLogger(__name__)
 MAX_NEW_SECTORS = 12
 SHIFTS = np.linspace(-0.5, 0.5, 5)  # in durations
 ENOUGH_SIGNAL = 7.0  # signal strength the known depth must reach in the new sectors
-# scripts/check_repeats_tess.py: none of 44 planet signals falls below this depth
+# scripts/check_repeats_tess.py: none of 121 planet signals falls below this depth
 MIN_DEPTH_KEPT = 0.5
 REAL_SIGNAL = 4.0  # a dip this clear is real, even if it is shallower
+
+
+def with_qlp(rows, tics) -> list[tuple[int, int, str]]:
+    """rows plus the sectors that only QLP has."""
+    have = {(tic, sector) for tic, sector, _ in rows}
+    return [*rows, *(row for row in products(dict.fromkeys(tics), "QLP") if row[:2] not in have)]
+
+
+def read(path, author: str):
+    """time, flux and quality."""
+    return read_lc(path, "QLP" if "hlsp_qlp" in str(path) else author)[:3]
 
 
 def unused_sectors(rows, tic: int, used: set[int]) -> dict[int, str]:
@@ -78,7 +90,7 @@ def check_star(candidate: dict, rows, author: str, cache) -> dict:
     files = [{s: u for t, s, u in rows if t == tic and s in used}, unused_sectors(rows, tic, used)]
     if not all(files):
         return {"repeats": None}
-    parts = [[read_lc(path, author)[:3] for _, path in download([{"tic": tic, "url": u} for u in urls.values()], cache)] for urls in files]
+    parts = [[read(path, author) for _, path in download([{"tic": tic, "url": u} for u in urls.values()], cache)] for urls in files]
     result = repeat_check(*parts, candidate["period"], candidate["t0"], candidate["dur_h"] / 24)
     return {**result, "repeats": repeats(result)}
 
@@ -88,7 +100,7 @@ def add_repeat_check(candidates: pd.DataFrame, cache) -> pd.DataFrame:
     answers = pd.Series(index=candidates.index, dtype=object)
     for pool, group in candidates.groupby("pool"):
         author = POOLS[pool]["author"]
-        rows = products(dict.fromkeys(group["tic"]), author)
+        rows = with_qlp(products(dict.fromkeys(group["tic"]), author), group["tic"])
         for i, candidate in group.iterrows():
             try:
                 answers[i] = check_star(candidate.to_dict(), rows, author, cache)

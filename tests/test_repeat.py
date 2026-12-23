@@ -1,6 +1,7 @@
 import numpy as np
 
-from tess_hunt.repeat import repeat_check, repeats, unused_sectors
+from tess_hunt import repeat
+from tess_hunt.repeat import repeat_check, repeats, unused_sectors, with_qlp
 
 PERIOD, EPOCH, DURATION = 5.3, 3.0, 0.15
 
@@ -37,3 +38,8 @@ def test_no_answer_when_the_new_sectors_are_too_weak():
 def test_only_the_nearest_unused_sectors_are_taken():
     rows = [(7, s, f"p{s}") for s in (*range(1, 15), 80, 1751)] + [(8, 4, "other")]
     assert sorted(unused_sectors(rows, 7, {3, 12})) == [1, 2, *range(4, 12), 13, 14]
+
+
+def test_qlp_only_fills_missing_sectors(monkeypatch):
+    monkeypatch.setattr(repeat, "products", lambda stars, author: [(7, 1, "qlp1"), (7, 90, "qlp90")])
+    assert with_qlp([(7, 1, "spoc1")], [7]) == [(7, 1, "spoc1"), (7, 90, "qlp90")]
