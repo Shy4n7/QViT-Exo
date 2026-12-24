@@ -28,7 +28,7 @@ def process(star, time, flux, quality=None, centroid=None, known_nearby=(), qvit
         row = dict(tic=star.get("tic"), pool=star.get("pool"), sector=star.get("sector"),
                    tmag=star.get("tmag"), period=sig.period, t0=sig.t0,
                    depth_ppm=sig.depth * 1e6, dur_h=sig.duration * 24, snr=sig.snr,
-                   sde=sig.sde, passed=ok, score=baseline_score(sig, checks),
+                   sde=sig.sde, odd_even_difference=abs(sig.stats["depth_odd"][0] - sig.stats["depth_even"][0]) / abs(sig.depth), passed=ok, score=baseline_score(sig, checks),
                    failed=";".join(k for k, v in checks.items() if not v[0]),
                    **{f"chk_{k}": v[1] for k, v in checks.items()})
         if qvit is not None:

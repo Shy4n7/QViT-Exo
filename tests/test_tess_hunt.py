@@ -115,6 +115,16 @@ def test_orbit_inside_big_star_rejected():
     assert "orbit_outside_star" in r["failed"]
 
 
+def test_dip_far_too_short_for_its_orbit_rejected():
+    # a planet needs about 4.8 h to cross this star in a 9.3-day orbit
+    t, f = sector(8)
+    f = f - box(t, 9.3, 2.0, 0.8 / 24, 6000e-6)
+    star = dict(STAR, radius=1.3, mass=1.1)
+    r = best(process(star, t, f), period=9.3)
+    assert r["failed"] == "not_too_short"
+    assert best(process(dict(star, radius=None), t, f), period=9.3)["passed"]
+
+
 def test_qvit_scorer_runs_and_reads_planet_class(tmp_path):
     torch = pytest.importorskip("torch")
     from src.data.views import N_FEATURES

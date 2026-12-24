@@ -54,6 +54,24 @@ def sector_for_pixels(times: dict[int, np.ndarray], sig) -> int:
     return next(sector for sector, n in counts.items() if n >= enough)
 
 
+def join_light_curves(paths):
+    """(time, flux, centroid x, centroid y, points per sector) of one star for the models, or None."""
+    parts = []
+    for path in paths:
+        try:
+            time, flux, quality, centroid, _ = read_lc(path, "TESS-SPOC")
+        except (KeyError, OSError):
+            continue
+        ok = np.isfinite(time) & np.isfinite(flux) & (quality == 0) & np.isfinite(centroid[0]) & np.isfinite(centroid[1])
+        if ok.sum() > 100:
+            parts.append(bin_like_kepler(time[ok], flux[ok] / np.median(flux[ok]), centroid[0][ok], centroid[1][ok]))
+    if not parts:
+        return None
+    parts.sort(key=lambda p: p[0][0])
+    time, flux, cx, cy = (np.concatenate(c) for c in zip(*parts))
+    return time, flux, cx, cy, np.array([len(p[0]) for p in parts])
+
+
 def search_star(star, files: dict[int, str], author="TESS-SPOC", known_nearby=(), qvit=None):
     """files: sector -> light curve path. Returns (star, observed windows, results of process)."""
     parts, cameras, header = {}, {}, {}

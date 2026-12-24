@@ -5,7 +5,9 @@ Example
 python scripts/run_tess_hunt.py --per-pool 30 --out results/tess_hunt
 python scripts/run_tess_hunt.py --per-pool 30 --checkpoint models/quantum_vit/best_model.pt
 
-If models/tess exists (scripts/train_tess.py makes it), signals that pass the
+If models/tess/weighed.joblib exists (scripts/train_weighed.py makes it), only a
+few strict rules reject signals and that model decides about the rest. With only
+the models of scripts/train_tess.py, every check is strict and signals that pass the
 checks are also scored by the TESS-trained models and dropped when the
 recommended model says no. TGLC light curves are not scored: the models never
 saw any.
@@ -41,6 +43,7 @@ from tess_hunt.report import plot_signal, write_summary
 from tess_hunt.score import baseline_score
 from tess_hunt.sectors import search_star
 from tess_hunt.targets import POOLS
+from tess_hunt.weighed import load, passes_strict
 
 RECENT_SECTORS = 7
 BATCH = 50
@@ -101,6 +104,15 @@ def search_all(stars, files, author, known, qvit, workers, gpu=False):
             log.info("%d of %d stars searched", start + len(batch), len(tics))
 
 
+def judge(df: pd.DataFrame, paths: dict, images: dict, model) -> pd.DataFrame:
+    """The weighed model decides about every signal that passes the strict rules; one it cannot score keeps its verdict."""
+    todo = df[df["failed"].map(passes_strict)].assign(rank=df.groupby("tic").cumcount(), epoch=df["t0"], duration=df["dur_h"] / 24,
+                                                      radius=df["star_radius"], teff=df["star_teff"])
+    prob = model.score_signals(todo, paths, images, workers=4).reindex(df.index).astype(float)
+    log.info("weighed model: %d signals scored, %d accepted", prob.notna().sum(), (prob >= model.limit).sum())
+    return df.assign(model_prob=prob, passed=np.where(prob.notna(), prob >= model.limit, df["passed"]).astype(bool))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pools", nargs="+", default=list(POOLS))
@@ -121,6 +133,7 @@ def main():
 
     out = Path(a.out); (out / "plots").mkdir(parents=True, exist_ok=True)
     known = KnownObjects(a.catalog_dir, a.skip)
+    model = load(a.tess_models, a.tess_results.with_name("pixel_vit.json"))
     qvit = None
     if a.checkpoint:
         from tess_hunt.score import QViTScorer
@@ -153,24 +166,27 @@ def main():
             for row, sig, (t, f, flat, pgram, checks) in res:
                 row = {**row, "n_known_within_2arcmin": len(near), "star_radius": star["radius"], "star_teff": star["teff"], "ra": star["ra"], "dec": star["dec"]}
                 star = {**star, **{k: row[k] for k in ("sector", "camera", "ccd")}}
-                if row["passed"]:
+                weigh = model is not None and author == "TESS-SPOC" and passes_strict(row["failed"])
+                if row["passed"] or weigh:
                     pixel, images[len(rows)] = pixel_check_with_images(star, sig.period, sig.t0, sig.duration)
                     on_target, off_target = pixel["verdict"] == "on_target", pixel["verdict"] == "off_target"
                     checks = {**checks, "dip_on_target": (on_target, f"{pixel['verdict']} {pixel['offset']} px",
                                                           "hard" if off_target else "soft")}
-                    row = {**row, "passed": not off_target, "score": baseline_score(sig, checks),
+                    row = {**row, "passed": row["passed"] and not off_target, "score": baseline_score(sig, checks),
                            "failed": ";".join(k for k, v in checks.items() if not v[0]),
                            "chk_dip_on_target": checks["dip_on_target"][1]}
                 rows.append(row)
-                if row["passed"]:
+                if row["passed"] or weigh:
                     save_folded(out / "folded", star, files[star["tic"]][star["sector"]], sig, t, flat)
-                if row["passed"] or row["snr"] >= 10:
+                if row["passed"] or weigh or row["snr"] >= 10:
                     plot_signal(out / "plots" / f"TIC{star['tic']}_s{star['sector']}_P{sig.period:.3f}.png",
                                 star, sig, t, f, flat, pgram, checks)
 
     df = pd.DataFrame(rows)
     df.to_csv(out / "all_signals.csv", index=False)  # kept even if the models fail
-    if len(df) and a.tess_models.exists():
+    if len(df) and model:
+        df = judge(df, paths, images, model)
+    elif len(df) and a.tess_models.exists():
         df = score_with_models(df, paths, images, a.tess_models, a.tess_results)
     df.to_csv(out / "all_signals.csv", index=False)
     pd.DataFrame(searched).to_csv(out / "stars_searched.csv", index=False)
