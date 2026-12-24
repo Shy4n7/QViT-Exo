@@ -61,7 +61,7 @@ def fetch_eclipsing(stars: pd.DataFrame) -> pd.DataFrame:
 def known_eclipsing(candidate: pd.Series, eclipsing: pd.DataFrame) -> str:
     """The name of the known double star that explains the dips, or an empty string."""
     near = eclipsing[eclipsing["target"] == candidate["tic"]]
-    same_period = sum((near["period"] / candidate["period"] / ratio - 1).abs() < 0.005 for ratio in (0.5, 1, 2)) > 0
+    same_period = sum((near["period"] / candidate["period"] / ratio - 1).abs() < 0.005 for ratio in (0.5, 2 / 3, 1, 2)) > 0
     explains = near[(near["distance"] <= SAME_STAR_ARCSEC) | same_period]
     return explains["name"].iloc[0] if len(explains) else ""
 
