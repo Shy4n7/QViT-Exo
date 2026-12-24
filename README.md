@@ -3,9 +3,9 @@
 
 
 
-# QViT-Exo: Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction
+# QViT-Exo: Exoplanet Transit Classification with Conformal Prediction and a Controlled Test of a Quantum Layer
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867287.svg)](https://doi.org/10.5281/zenodo.21867287)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21867286.svg)](https://doi.org/10.5281/zenodo.21867286)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
 [![Tests](https://github.com/Shy4n7/QViT-Exo/actions/workflows/tests.yml/badge.svg)](https://github.com/Shy4n7/QViT-Exo/actions/workflows/tests.yml)
@@ -16,7 +16,7 @@
 
 This repository accompanies the paper:
 
-> **Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction**
+> **Exoplanet Transit Classification with Conformal Prediction and a Controlled Test of a Quantum Layer**
 > Shyan Paul
 
 **Author:** [Shyan Paul](https://github.com/Shy4n7), ML researcher and quantum computing enthusiast.
