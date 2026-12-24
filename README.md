@@ -145,7 +145,18 @@ Retraining the boosted trees with the Gaia values was tried on validation and ca
 
 `run_tess_hunt.py` searches up to four TESS-SPOC sectors per star (`--max-sectors`; 24 in the `deep` pool), applies the checks and the pixel check, then the TESS-trained trees + CNN average combined with the image model, if `models/tess/` exists. TGLC light curves, used for the faint stars, are not scored because the models were not trained on them.
 
-The largest search so far covered 2,653 stars: 1,000 from the newest sectors, 1,000 from the oldest and 653 faint ones. 28 signals on 25 stars passed the first checks, and the two checks above ruled out 14 of them. None of the rest is convincing: the clearest, on TIC 461713703, is most likely a pair of eclipsing stars according to TRICERATOPS (false positive probability 99%). **No new planet has been found.**
+The largest search so far covered 2,653 stars: 1,000 from the newest sectors, 1,000 from the oldest and 653 faint ones. 28 signals on 25 stars passed the first checks, and the two checks above ruled out 14 of them. None of the rest is convincing: the clearest, on TIC 461713703, is most likely a pair of eclipsing stars according to TRICERATOPS (false positive probability 99%).
+
+A later search covered 2,597 more stars with the new judge. It flagged signals on 11 stars, and none of them passed every check. All searches together cover 7,194 different stars.
+
+Two signals from the other searches are described in a [short report](https://doi.org/10.5281/zenodo.25612862) as planet candidates. The radii assume that the dip is a planet crossing that star.
+
+| Star | Period | Radius (Earth = 1) | False positive probability |
+|---|---|---|---|
+| TIC 93011440 | 4.7900 days | about 2.8 | about 2% |
+| TIC 219816151 | 1.53331 days | about 1.1 | 7.2% |
+
+The TESS pipeline had already detected the second signal automatically. The report is not peer-reviewed, and neither candidate is validated or confirmed. **No new planet has been confirmed.**
 
 ### How small a planet can the search find?
 
