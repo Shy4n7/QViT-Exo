@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from tess_hunt import binaries
-from tess_hunt.binaries import COLUMNS, RULED_OUT, STRONG, WORTH_A_LOOK, add_lists, fetch_gaia, signs
+from tess_hunt.binaries import COLUMNS, RULED_OUT, STRONG, WORTH_A_LOOK, add_lists, fetch_gaia, known_eclipsing, signs
 from tess_hunt.report import write_summary
 
 QUIET = {"ruwe": 1.0, "non_single": 0, "rv_amplitude": 3.0, "rv_misfit": 0.5, "rv_constant_probability": 0.6, "rv_visits": 20, "rv_teff": 5500}
@@ -53,3 +53,10 @@ def test_lists(monkeypatch, tmp_path):
         raise OSError("offline")
     monkeypatch.setattr(binaries, "fetch_gaia", offline)
     assert add_lists(candidates)["list"].tolist() == [WORTH_A_LOOK] * 5
+
+
+def test_a_neighbour_with_two_thirds_of_the_period_explains_the_dips():
+    neighbour = pd.DataFrame({"target": [520613217], "distance": [44.43], "name": ["Gaia DR3 5233484243656239488"], "period": [0.341106]})
+    for period in (0.511866, 0.511799):
+        assert known_eclipsing(pd.Series({"tic": 520613217, "period": period}), neighbour) == "Gaia DR3 5233484243656239488"
+    assert known_eclipsing(pd.Series({"tic": 520613217, "period": 0.45}), neighbour) == ""
