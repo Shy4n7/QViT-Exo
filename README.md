@@ -17,7 +17,7 @@
 This repository accompanies the paper:
 
 > **Uncertainty-Aware Exoplanet Transit Classification with Quantum Attention and Conformal Prediction**
-> Shyan Paul, *Rathinam College of Arts and Science*
+> Shyan Paul
 
 **Author:** [Shyan Paul](https://github.com/Shy4n7), ML researcher and quantum computing enthusiast.
 
