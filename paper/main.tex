@@ -1,7 +1,7 @@
 %% ─────────────────────────────────────────────────────────────────────────────
 %% main.tex
-%% Uncertainty-Aware Exoplanet Transit Classification with Quantum
-%% Attention and Conformal Prediction
+%% Exoplanet Transit Classification with Conformal Prediction and a
+%% Controlled Test of a Quantum Layer
 %%
 %% Style file: neurips_2024.sty
 %%   Download from https://neurips.cc/Conferences/2024/CallForPapers
@@ -29,13 +29,11 @@
 \usepackage{pifont}
 
 %% ─────────────────────────────────────────────────────────────────────────────
-\title{QViT-Exo: Uncertainty-Aware Exoplanet Transit Classification with
-       Quantum Attention and Conformal Prediction}
+\title{QViT-Exo: Exoplanet Transit Classification with Conformal Prediction
+       and a Controlled Test of a Quantum Layer}
 
 \author{%
-  Shyan Paul\\
-  Rathinam College of Arts and Science\\
-  \texttt{shyanpaul7@gmail.com}
+  Shyan Paul
 }
 
 \begin{document}
@@ -52,8 +50,7 @@ Replacing the quantum circuit with an ordinary layer of the same shape changes t
 We therefore find no benefit from the quantum layer.
 Class-conditional conformal prediction gives 89.0\% coverage at a 90\% target for the recommended model.
 Applied to 543 TESS signals without retraining, ROC-AUC falls to between 0.80 and 0.86; training on 1,221 other TESS signals raises it to between 0.90 and 0.93.
-In a blind search of single TESS sectors, the full pipeline recovers and accepts 67\% of known planets with at least two transits, and accepts 17\% of known false positives.
-Searching up to four sectors together raises the accepted planets from 173 to 203 of all 293, with 41 of 253 false positives accepted in both cases.
+In a blind search of 293 known planets and 253 known false positives observed by TESS, with up to four sectors per star, the full pipeline accepts 227 planets (77\%) and 25 false positives (10\%).
 These results replace those of earlier versions, which contained errors in data preparation and evaluation.
 \end{abstract}
 
@@ -65,7 +62,7 @@ The Kepler and TESS missions have found thousands of transit signals, and many a
 Automated vetting helps to decide which signals deserve follow-up.
 
 \citet{shallue2018} showed that 1D CNNs on phase-folded light curves can separate planets from false positives.
-ExoMiner~\citep{valizadegan2022} and ExoMiner++~\citep{exominerplusplus2025} add diagnostic inputs, and \citet{choudhary2025} apply Vision Transformers to images of folded light curves.
+ExoMiner~\citep{valizadegan2022} and ExoMiner++~\citep{exominerplusplus2025} add diagnostic inputs, and \citet{choudhary2025} apply Vision Transformers to images made from light curves.
 Quantum layers have been proposed for ViTs in other fields~\citep{unlu2024,tesi2024}, but a gain can come from the extra parameters and not from the quantum circuit.
 
 This paper makes three contributions:
@@ -80,32 +77,31 @@ This paper makes three contributions:
 \label{sec:related}
 
 \paragraph{Exoplanet transit vetting.}
-The foundational deep learning approach by \citet{shallue2018} trained a 1D CNN
-on phase-folded, local and global views of the light curve, establishing the
-benchmark of $\sim$90\% recall on Kepler DR24.
-\citet{valizadegan2022} introduced ExoMiner, which fuses multiple diagnostic
-views (flux, odd/even transits, secondary eclipse, centroid) through a
-multi-input architecture, yielding higher precision via explicit false-positive
-diagnostics.
-ExoMiner++~\citep{exominerplusplus2025} improves recall to 93.6\% through
-larger backbone capacity.
-\citet{choudhary2025} is the closest predecessor to our work: they apply
-ViT-B/16 to Recurrence Plot images of phase-folded Kepler light curves and
-show that spatial attention maps highlight transit-relevant features.
-We use the same idea with a second image type and add controlled baselines.
-\citet{salinas2025} explore transformer architectures directly on raw TESS
-light curves without phase-folding.
+\citet{shallue2018} trained a 1D CNN on global and local views of the folded
+light curve. On their Kepler test set it ranks a planet above a false positive
+98.8\% of the time.
+\citet{valizadegan2022} introduced ExoMiner, which combines several diagnostic
+views (flux, odd/even transits, secondary eclipse, centroid) in one network.
+ExoMiner++~\citep{exominerplusplus2025} adds further inputs, such as the
+periodogram and the difference image, and trains on Kepler and TESS data together.
+\citet{choudhary2025} is the closest predecessor to our work: they apply a ViT
+to recurrence plots and to Gramian Angular Fields of Kepler light curves, and
+report 89.5\% recall and 85.1\% precision with recurrence plots.
+We combine both image types and add controlled baselines.
+\citet{salinas2025} apply a transformer directly to TESS full-frame light curves
+without phase folding.
 
 \paragraph{Quantum vision transformers.}
-\citet{unlu2024} replaced the classification head of ViT with a Variational
-Quantum Circuit (VQC) for high-energy physics event classification, reporting
-competitive accuracy with 4--8 qubits.
-\citet{cherrat2022} studied quantum self-attention mechanisms theoretically.
-\citet{tesi2024} proposed QONN-based attention layers backed by a provable
-orthogonality guarantee and demonstrated stable training in HEP classification.
-We use a small circuit of this kind as a residual on the CLS token.
-\citet{souza2025} applied VQCs to pulsar classification, the most closely
-related astrophysical application.
+\citet{unlu2024} built several hybrid quantum ViTs for a task in high-energy
+physics and found performance comparable to classical models with a similar
+number of parameters.
+\citet{cherrat2022} proposed three types of quantum transformers and simulated
+them on medical images.
+\citet{tesi2024} used quantum orthogonal neural networks inside the attention
+layers of a ViT for jet images.
+Our circuit is simpler: a small residual on the CLS token.
+In astrophysics, \citet{souza2025} applied a variational quantum classifier to
+pulsar candidates.
 
 \paragraph{Conformal prediction.}
 Conformal prediction~\citep{venn2005,angelopoulos2023} provides
@@ -113,10 +109,8 @@ distribution-free, finite-sample coverage guarantees.
 Extensions to domain-specific uncertainty settings have been explored in
 astronomical contexts, including the treatment of measurement error in
 photometric data~\citep{singer2025}.
-\citet{aqcp2025} extended conformal prediction to the quantum setting,
-incorporating shot noise into the nonconformity score to account for hardware
-uncertainty.
-Our circuits are simulated without shot noise, so we use standard split conformal prediction with one threshold per class.
+\citet{aqcp2025} adapted it to quantum processors, whose noise changes over time.
+Our circuits are simulated without noise, so we use standard split conformal prediction with one threshold per class.
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \section{Method}
@@ -321,6 +315,12 @@ The settings of the longer search were chosen on training stars.
 Adding the image model changes the final numbers to 206 planets (70\%) and 37 false positives (15\%).
 Loosening two limits, chosen on validation and calibration stars, changes them to 214 planets (73\%) and 42 false positives (17\%).
 
+Finally, we replaced the averaged model with one that also weighs the values of most checks and has learned from the noise signals that the search finds.
+Its design and its limit were fixed on other stars, and the test was then run once on the same signals.
+It accepts 227 planets (77\%) and 25 false positives (10\%).
+The drop in false positives is clear (4 new and 21 gone, $p<0.001$), but the gain in planets is not certain (29 new and 16 lost, $p=0.07$).
+Because earlier versions had been tested on these stars, the final numbers may still be slightly optimistic.
+
 On 150 planets and 150 known neighbour cases not used in its development, the pixel check wrongly blamed a neighbour for 3 planets (2\%) and caught 64 neighbour cases (43\%).
 
 %% ─────────────────────────────────────────────────────────────────────────────
@@ -355,6 +355,12 @@ Kepler Science Operations Center and Science Office.
 The author also thanks the NASA Exoplanet Archive for public access to the
 Kepler DR25 KOI catalog and the open-source communities behind PennyLane,
 PyTorch, and \texttt{timm} for the tools that made this work possible.
+The code, the analysis and the text were prepared with the help of an AI
+assistant (Claude Code).
+
+\section*{Code}
+
+The code is available at \url{https://github.com/Shy4n7/QViT-Exo}.
 
 %% ─────────────────────────────────────────────────────────────────────────────
 \bibliographystyle{abbrvnat}
