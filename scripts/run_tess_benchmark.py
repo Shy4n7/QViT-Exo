@@ -31,8 +31,8 @@ from run_comparison import DEVICE, build, predict
 from src.data.dataset import SCALING_FILE
 from src.data.views import FEATURE_NAMES, make_views
 from tess_hunt.catalogs import KnownObjects
-from tess_hunt.mast_fast import download, products, read_lc
-from tess_hunt.sectors import bin_like_kepler
+from tess_hunt.mast_fast import download, products
+from tess_hunt.sectors import join_light_curves
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger("tess_benchmark")
@@ -78,22 +78,13 @@ def fetch(df: pd.DataFrame, cache: Path) -> dict[int, list[str]]:
 
 def build_inputs(job):
     row, paths = job
-    parts = []
-    for path in paths:
-        try:
-            time, flux, quality, centroid, _ = read_lc(path, "TESS-SPOC")
-        except (KeyError, OSError):
-            continue
-        ok = np.isfinite(time) & np.isfinite(flux) & (quality == 0) & np.isfinite(centroid[0]) & np.isfinite(centroid[1])
-        if ok.sum() > 100:
-            parts.append(bin_like_kepler(time[ok], flux[ok] / np.median(flux[ok]), centroid[0][ok], centroid[1][ok]))
-    if not parts:
+    curves = join_light_curves(paths)
+    if curves is None:
         return None
-    parts.sort(key=lambda p: p[0][0])
-    time, flux, cx, cy = (np.concatenate(c) for c in zip(*parts))
+    time, flux, cx, cy, lengths = curves
     try:
         v = make_views(time, flux, row["period"], row["epoch"], row["duration"], cx, cy,
-                       np.array([len(p[0]) for p in parts]), row["radius"], row["teff"])
+                       lengths, row["radius"], row["teff"])
     except ValueError:
         return None
     return row, v.image.astype(np.float16), v.views.astype(np.float16), v.features

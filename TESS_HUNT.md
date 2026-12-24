@@ -47,7 +47,12 @@ Tests (no network): `pytest tests/test_tess_hunt.py --noconftest -o addopts=""`
    depth < 5%, implied radius < 2 Jupiter radii, duty cycle < 0.15, box beats a
    sinusoid, centroid shift < 8 sigma (when centroids exist), no catalogued
    object within 2' at the same period or a simple multiple. Soft flags:
-   duration too long for the star, transits at data-gap edges.
+   duration too long for the star, transits at data-gap edges. A dip shorter than a
+   quarter of a central transit is rejected too.
+   If `scripts/train_weighed.py` has been run, only SNR, the number of transits, the
+   orbit, the sinusoid test, the too-short test and the neighbour match stay strict
+   (`STRICT` in `tess_hunt/weighed.py`). The trained model weighs the other checks
+   together with the light curve and the camera images.
 6. Score: transparent baseline score from SNR and checks. If a checkpoint is
    given, QViT-Exo also scores the folded light curve. It was trained on Kepler
    DR25, so its TESS scores are a second opinion.

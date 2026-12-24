@@ -28,6 +28,7 @@ from check_pixels_tess import nearest_sectors
 from run_tess_benchmark import choose_tois, score_signals
 from tess_hunt.image_model import ImageModel
 from tess_hunt.pixels import pixel_check_with_images
+from tess_hunt.weighed import load, passes_strict
 from tess_hunt.sectors import search_star
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -40,6 +41,12 @@ MODEL_SETS = {"kepler": (Path("models/viability"), Path("results/viability/resul
               "tess": (Path("models/tess"), Path("results/tess/results.json"))}
 
 
+def signal_row(row: dict, sig, rank: int) -> dict:
+    """What the models need to know about a signal, with the exact period and epoch."""
+    return {**{k: v for k, v in row.items() if k.startswith("chk_")}, **{k: row[k] for k in ("sector", "camera", "ccd", "sectors", "failed", "odd_even_difference")},
+            "rank": rank, "period": sig.period, "epoch": sig.t0, "duration": sig.duration, "snr": sig.snr}
+
+
 def blind_search(job) -> list[dict]:
     tic, files = job
     try:
@@ -49,8 +56,7 @@ def blind_search(job) -> list[dict]:
     except Exception as e:
         return [{"tic": tic, "error": str(e)[:120]}]
     base = {"tic": tic, "ra": ra, "dec": dec, "radius": star["radius"], "teff": star["teff"], "windows": json.dumps(windows)}
-    return [{**base, **{k: row[k] for k in ("sector", "camera", "ccd", "sectors")}, "rank": i, "period": sig.period, "epoch": sig.t0,
-             "duration": sig.duration, "snr": sig.snr, "passed_checks": bool(row["passed"]), "failed": row["failed"]}
+    return [{**base, **signal_row(row, sig, i), "passed_checks": bool(row["passed"])}
             for i, (row, sig, _) in enumerate(found)] or [base]
 
 
@@ -98,21 +104,33 @@ def mark(signals: pd.DataFrame, answers: pd.DataFrame, out: Path) -> None:
                 stars[f"found_and_{arm}_says_planet"] = hit.loc[hit[arm].eq(True), "tic"].nunique()
                 stars[f"found_and_checks_and_{arm}"] = hit.loc[hit["candidate"] & hit[arm].eq(True), "tic"].nunique()
             stars["found_and_checks_and_tess_trees_cnn_images"] = hit.loc[hit["candidate"] & hit["tess_trees_cnn_images"].eq(True), "tic"].nunique()
+            if "weighed" in signals:
+                stars["found_and_weighed_model_accepts"] = hit.loc[hit["weighed"].eq(True), "tic"].nunique()
             report[f"{name}_{scope}"] = stars
+    if "weighed" in signals:
+        unknown = (signals["match"] == "none") | (signals["snr"] < MIN_SNR)
+        before = signals["candidate"] & signals["tess_trees_cnn_images"].eq(True)
+        report["other_signals_accepted"] = {"before": int((unknown & before).sum()), "weighed": int((unknown & signals["weighed"].eq(True)).sum())}
     (out / "blind_recovery.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
 
 
-def finish(signals: pd.DataFrame, answers: pd.DataFrame, out: Path) -> None:
-    """Pixel check and image model for the signals that pass the light-curve checks, then the marking."""
-    passed = signals[signals["passed_checks"]]
+def finish(signals: pd.DataFrame, answers: pd.DataFrame, out: Path, paths: dict[int, list[str]], workers: int) -> None:
+    """Pixel check, image model and weighed model, then the marking."""
+    models_dir, results = MODEL_SETS["tess"]
+    weighed = load(models_dir, results.with_name("pixel_vit.json")) if "odd_even_difference" in signals else None
+    strict = signals["period"].notna() & signals["failed"].map(passes_strict)
+    passed = signals[signals["passed_checks"] | (strict & (weighed is not None))]
     with ThreadPoolExecutor(8) as pool:
         pixels = list(pool.map(lambda r: pixel_check_with_images(r, r["period"], r["epoch"], r["duration"]), passed.to_dict("records")))
     failed = [p["error"] for p, _ in pixels if "error" in p]
     log.info("pixels of %d signals, %d failed: %s", len(pixels), len(failed), failed[:3])
     signals["pixel"] = pd.Series([p["verdict"] for p, _ in pixels], index=passed.index)
     signals["candidate"] = signals["passed_checks"] & (signals["pixel"] != "off_target")
-    models_dir, results = MODEL_SETS["tess"]
+    if weighed is not None:
+        score = weighed.score_signals(signals[strict], paths, {i: images for i, (_, images) in zip(passed.index, pixels)}, workers)
+        signals["weighed_score"] = score
+        signals["weighed"] = signals["weighed_score"] >= weighed.limit
     model = ImageModel(models_dir, results.with_name("pixel_vit.json"))
     known = passed["tess_trees_cnn_score"].notna().to_numpy()
     images = [i for (_, i), k in zip(pixels, known) if k]
@@ -140,12 +158,13 @@ def main() -> None:
     if a.mark_only:
         mark(pd.read_csv(a.out / "blind_recovery.csv"), answers, a.out)
         return
-    if a.reuse_search:
-        finish(pd.read_csv(a.out / "blind_recovery.csv"), answers, a.out)
-        return
     folder, sectors = a.cache / "lightcurves", nearest_sectors(a.cache / "lightcurves")
     jobs = [(int(t), {s: str(next(folder.glob(f"*_{t:016d}-s{s:04d}_*"))) for s in sorted(sectors[t])[:a.max_sectors]})
             for t in answers.index if t in sectors]
+    paths = {tic: list(files.values()) for tic, files in jobs}
+    if a.reuse_search:
+        finish(pd.read_csv(a.out / "blind_recovery.csv"), answers, a.out, paths, a.workers)
+        return
     log.info("%d stars, up to %d sectors each", len(jobs), a.max_sectors)
     with ProcessPoolExecutor(a.workers) as pool:
         signals = pd.DataFrame([r for rows in pool.map(blind_search, jobs, chunksize=2) for r in rows])
@@ -154,7 +173,7 @@ def main() -> None:
 
     signals.to_csv(a.out / "blind_recovery.csv", index=False)  # kept even if the next steps fail
     usable = signals[signals["period"].notna()]
-    done = score_signals(usable, {tic: list(files.values()) for tic, files in jobs},
+    done = score_signals(usable, paths,
                          {name: models for name, (models, _) in MODEL_SETS.items()}, a.workers)
     for name, (_, results) in MODEL_SETS.items():
         arms, scores = json.loads(results.read_text())["arms"], done[name]
@@ -163,7 +182,7 @@ def main() -> None:
             signals[f"{name}_{arm}"] = scores[arm] >= threshold
             signals[f"{name}_{arm}_score"] = scores[arm]
     signals.to_csv(a.out / "blind_recovery.csv", index=False)
-    finish(signals, answers, a.out)
+    finish(signals, answers, a.out, paths, a.workers)
 
 
 if __name__ == "__main__":

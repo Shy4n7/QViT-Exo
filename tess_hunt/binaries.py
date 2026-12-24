@@ -22,7 +22,7 @@ COLUMNS = {"RUWE": "ruwe", "NSS": "non_single", "RVamp": "rv_amplitude", "RVgof"
            "RVNper": "rv_visits", "RVtempTeff": "rv_teff"}
 MAX_RUWE = 2.0
 MAX_RV_AMPLITUDE = 20.0  # km/s
-STRONG_SCORE = 0.4       # chosen on the validation and calibration stars
+STRONG_SCORE = 0.5       # chosen on the validation and calibration stars
 STRONG, WORTH_A_LOOK, RULED_OUT = "strong", "worth a look", "ruled out"
 
 VARIABLES = "B/vsx/vsx"  # the TESS eclipsing binary catalogue (J/ApJS/258/16) also lists many planets

@@ -56,13 +56,17 @@ class ImageModel:
         self.models = [load_model(report["chosen"], seed, models_dir) for seed in seeds]
         self.weights, self.threshold = report["weights"], report["trees_cnn_and_pixels"]["threshold"]
 
-    def combine(self, base: np.ndarray, images: list[dict | None]) -> np.ndarray:
-        """images: what pixel_images returned per signal; without images only the light curve counts."""
-        base, usable = np.asarray(base, float), np.array([i is not None for i in images], bool)
-        pixel = np.full(len(base), 0.5)
+    def pixel_score(self, images: list[dict | None]) -> tuple[np.ndarray, np.ndarray]:
+        """(score of the images alone, whether there were any)"""
+        usable = np.array([i is not None for i in images], bool)
+        pixel = np.full(len(images), 0.5)
         if usable.any():
             x = np.stack([to_input(i) for i in images if i is not None])
             pixel[usable] = np.mean([predict(m, x) for m in self.models], axis=0)
-        x = combined_inputs(base, pixel, usable)
+        return pixel, usable
+
+    def combine(self, base: np.ndarray, images: list[dict | None]) -> np.ndarray:
+        """images: what pixel_images returned per signal; without images only the light curve counts."""
+        x = combined_inputs(np.asarray(base, float), *self.pixel_score(images))
         total = x @ [self.weights["trees_cnn"], self.weights["pixels"]] + self.weights["intercept"]
         return 1 / (1 + np.exp(-total))

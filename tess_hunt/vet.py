@@ -15,6 +15,9 @@ RSUN_PER_RJUP = 9.73
 # assume white noise, so 3 sigma alone rejected a third of the real planets.
 MAX_CENTROID_SIGMA = 8.0
 MIN_ODD_EVEN_DIFFERENCE = 0.15  # fraction of the depth
+# A transit this short would have to graze the edge of the star. No known planet of
+# the stars outside the blind test falls below it.
+MIN_DURATION_RATIO = 0.25  # of a transit across the middle of the star
 
 
 def _sig(a, b):
@@ -84,6 +87,7 @@ def vet(sig: Signal, time, flat, centroid=None, star=None, known_nearby=()):
     duty = sig.duration / sig.period
     checks["duty_cycle<0.15"] = (duty < 0.15, round(duty, 3), "hard")
     checks["duration_ok"] = (ratio < 2.5, round(float(ratio), 2), "soft")
+    checks["not_too_short"] = (not (np.isfinite(rs) and ratio < MIN_DURATION_RATIO), round(float(ratio), 2), "hard")
 
     # 9. sinusoid-like variability instead of a box (spots, pulsators).
     # astropy: harmonic_delta_log_likelihood > 0 means a sinusoid fits better.

@@ -113,16 +113,26 @@ The same comparison of one and up to four sectors for all test stars, including 
 
 With the image model, the last row for up to four sectors becomes 206 planets (70%) and 37 false positives (15%), and with the looser limits as well 214 planets (73%) and 42 false positives (17%).
 
+**The hunt now uses a different judge** (`scripts/train_weighed.py`). Six rules can still reject a signal alone, among them a new one for dips too short for their orbit. A trained model weighs all the other checks. It averages boosted trees, boosted trees that also see the values of the checks, and a small network with one branch per kind of evidence (odd and even dips, second dip, moving star, single dips), modelled on [ExoMiner](https://arxiv.org/abs/2502.09790v3). It also learned from the noise signals that the search finds. Design and limit were fixed on other stars, and then the blind test was run once, on the same signals as before:
+
+| All test stars, up to four sectors | Before | Now |
+|---|---|---|
+| Planets accepted (293) | 214 (73%) | **227 (77%)** |
+| False positives accepted (253) | 42 (17%) | **25 (10%)** |
+| Other signals accepted (noise, or a second dip of the star) | 46 | **41** |
+
+The drop in false positives is clear (4 new, 21 gone, p < 0.001). The gain in planets is likely but not certain (29 new, 16 lost, p = 0.07).
+
 The pixel check compares images in and out of transit to see whether the dip comes from a neighbouring star. On 150 planets and 150 known neighbour cases it had not been tuned on, it blamed a neighbour for 3 planets (2%) and caught 64 neighbour cases (43%). Passing it does not prove that the dip is on the target.
 
 For signals that pass everything, the hunt also reports whether a neighbouring star can be ruled out: even if the neighbour vanished completely, the dip would be shallower than the one seen. On the test stars this cleared 90 of 291 planets (31%), and wrongly cleared 3 of 85 known neighbour cases (4%). It is information only and rejects nothing, because most real planets cannot be cleared this way.
 
-The hunt sorts what it accepts into two lists. "Strong" candidates have a model score of at least 0.4 and no sign in Gaia DR3 that the star is really two stars (a wobble, a changing velocity, or an entry as a double star). The rest is "worth a look", including everything the models or Gaia know nothing about. The Gaia limits were chosen on training stars and the score on validation and calibration stars. In the blind test:
+The hunt sorts what it accepts into two lists. "Strong" candidates have a model score of at least 0.5 and no sign in Gaia DR3 that the star is really two stars (a wobble, a changing velocity, or an entry as a double star). The rest is "worth a look", including everything the models or Gaia know nothing about. The Gaia limits were chosen on training stars and the score on validation and calibration stars. In the blind test:
 
 | | Planets (293) | False positives (253) |
 |---|---|---|
-| Accepted | 214 (73%) | 42 (17%) |
-| On the strong list | 202 (69%) | 17 (7%) |
+| Accepted | 227 (77%) | 25 (10%) |
+| On the strong list | 178 (61%) | 13 (5%) |
 
 Two more checks put a candidate on a third list, "ruled out":
 
@@ -204,6 +214,7 @@ python scripts/run_tess_benchmark.py              # known-answer test on TESS
 python scripts/train_tess.py                      # trains and tests every model on TESS
 python scripts/build_pixel_inputs.py              # downloads the camera images (about 20 GB of traffic)
 python scripts/train_pixel_vit.py                 # trains and tests the image models
+python scripts/train_weighed.py                   # trains the hunt's judge, which weighs the checks
 python scripts/blind_recovery_tess.py             # does the search rediscover known planets?
 python scripts/check_pixels_tess.py               # tests the pixel check
 python scripts/check_neighbours_tess.py           # tests the neighbour check
