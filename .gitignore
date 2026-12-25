@@ -22,3 +22,6 @@ data/kepler_full/
 data/tess_benchmark/
 data/views/
 data/tess_cubes/
+.hunt-log/
+data/shared_fits/
+results/signals_to_look_at/
