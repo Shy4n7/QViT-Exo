@@ -3,6 +3,8 @@ name: Nightly search
 # GitHub starts scheduled jobs late or skips them when it is busy, so there are
 # three chances a night. The later ones stop at once if the first one worked.
 on:
+  push:
+    branches: [time-hunt]
   schedule:
     - cron: "23 18 * * *"  # 11:53 PM in India
     - cron: "41 20 * * *"
@@ -49,3 +51,14 @@ jobs:
           git config user.name "Shyan Paul"
           git config user.email "132336657+Shy4n7@users.noreply.github.com"
           python scripts/shared_hunt.py --machine github --pools recent --stars "$STARS" --batch 50 --minutes 60 --not-within "$NOT_WITHIN" --workers 4
+      - name: Private drafts can be made and read here
+        if: always()
+        run: |
+          echo test > /tmp/t.txt; echo "- test" > /tmp/n.md
+          python -c "
+          import sys; sys.path.insert(0,'scripts'); import shared_hunt as s; from pathlib import Path
+          s.draft('hunt-test','Test',Path('/tmp/n.md'),['/tmp/t.txt'])"
+          gh release download hunt-test --dir /tmp/got && cat /tmp/got/t.txt
+          echo "seen without signing in:"; curl -s https://api.github.com/repos/$GITHUB_REPOSITORY/releases | jq -r '.[].tag_name'
+          gh release delete hunt-test --yes
+          gh release list
