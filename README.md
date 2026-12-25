@@ -235,7 +235,7 @@ python scripts/more_sectors_test_tess.py results/tess_hunt  # do more sectors he
 
 Results are written to `results/viability/` (Kepler, and Kepler models on TESS) and `results/tess/`. On an RTX 3050 Laptop GPU (4 GB), the Kepler training takes about two and a half hours. Each script lists its options with `--help`.
 
-Other scripts: `train_vit.py` and `train_quantum_vit.py` train one model, `run_uq.py` makes conformal sets for a checkpoint, `run_interpretability.py` draws attention maps, and `run_tess_hunt.py` searches TESS stars for new signals.
+Other scripts: `train_vit.py` and `train_quantum_vit.py` train one model, `run_uq.py` makes conformal sets for a checkpoint, `run_interpretability.py` draws attention maps, and `run_tess_hunt.py` searches TESS stars for new signals. `shared_hunt.py` runs it every night on GitHub, and on demand on a laptop, with one shared list of searched stars (see [TESS_HUNT.md](TESS_HUNT.md)).
 
 ## Repository structure
 

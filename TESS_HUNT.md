@@ -35,6 +35,30 @@ plot per strong signal in `plots/`.
 
 Tests (no network): `pytest tests/test_tess_hunt.py --noconftest -o addopts=""`
 
+## One shared list, two machines
+
+| Where | What | How |
+|---|---|---|
+| GitHub, every night | 100 new stars from the newest sectors | `.github/workflows/nightly-search.yml` |
+| Laptop, when started | 1,000 stars per start from the `deep` and `oldest` pools, on the GPU | double-click `big_search.bat` |
+
+Both run `scripts/shared_hunt.py`. It keeps every searched star on the branch
+[`hunt-log`](../../tree/hunt-log), leaves those out of the next search, and saves after
+every 50 stars, so stopping loses one batch at most. `big_search.bat` also adds the lists
+of earlier searches from `../_bighunt`. Options after its name go to the scripts, for example
+`big_search.bat --stars 3000 --pools deep`.
+
+`totals.json` on that branch has the number of different stars searched so far.
+
+A signal that passes every check becomes a draft release with its plot and numbers.
+Drafts are visible only to people who can write to this repository, and the public totals
+only count them. It is a signal to look at, nothing more, until the steps under
+"Before submitting a CTOI" are done.
+
+The nightly job uses the trained models if they were sent to it as a private draft:
+`python scripts/shared_hunt.py --stars 0 --send-models`. Without them the strict checks
+decide alone, so more false alarms get through. The column `judge` says which of the two it was.
+
 ## What the pipeline does
 
 1. Clean: drop flagged cadences, normalise.

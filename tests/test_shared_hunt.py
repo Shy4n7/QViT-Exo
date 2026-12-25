@@ -1,0 +1,148 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import shared_hunt
+
+
+def run(*args, cwd):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def machines(tmp_path, monkeypatch):
+    """Two clones of one repository with an empty shared list; switch(name) works on one of them."""
+    origin, seed = tmp_path / "origin.git", tmp_path / "seed"
+    run("init", "-q", "--bare", str(origin), cwd=tmp_path)
+    run("init", "-q", "-b", "main", str(seed), cwd=tmp_path)
+    for key, value in (("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")):
+        run("config", key, value, cwd=seed)
+    run("commit", "-q", "--allow-empty", "-m", "start", cwd=seed)
+    run("push", "-q", str(origin), "main", f"main:{shared_hunt.BRANCH}", cwd=seed)
+    for name in ("github", "laptop"):
+        run("clone", "-q", "-b", "main", str(origin), str(tmp_path / name), cwd=tmp_path)
+        for key, value in (("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")):
+            run("config", key, value, cwd=tmp_path / name)
+
+    def switch(name):
+        monkeypatch.setattr(shared_hunt, "ROOT", tmp_path / name)
+        monkeypatch.setattr(shared_hunt, "LOG", tmp_path / name / ".hunt-log")
+
+    monkeypatch.setattr(shared_hunt.time, "sleep", lambda s: None)
+    return switch
+
+
+def stars(*tics):
+    return pd.DataFrame({"tic": tics, "pool": "recent"})
+
+
+def shared_list():
+    shared_hunt.refresh_log()
+    return shared_hunt.read_csv(shared_hunt.LOG / "stars_searched.csv", shared_hunt.STAR_COLUMNS)["tic"].tolist()
+
+
+def test_both_machines_add_to_one_list_without_repeats(machines):
+    machines("laptop")
+    shared_hunt.save("first", stars(1, 2), machine="laptop")
+    machines("github")
+    totals = shared_hunt.save("second", stars(2, 3), to_look_at=1, machine="github")
+    assert totals["stars"] == 3 and totals["signals_to_look_at"] == 1
+    assert set(totals["last_search"]) == {"laptop", "github"}
+    machines("laptop")
+    assert shared_list() == [1, 2, 3]
+
+
+def test_a_save_that_loses_the_race_keeps_the_stars_of_both(machines, monkeypatch):
+    machines("laptop")
+    shared_hunt.save("first", stars(1))
+    refresh, raced = shared_hunt.refresh_log, []
+
+    def refresh_then_lose():
+        refresh()
+        if not raced:
+            raced.append(True)
+            machines("github")
+            monkeypatch.setattr(shared_hunt, "refresh_log", refresh)
+            shared_hunt.save("faster", stars(2))
+            machines("laptop")
+
+    monkeypatch.setattr(shared_hunt, "refresh_log", refresh_then_lose)
+    shared_hunt.save("slower", stars(3))
+    assert raced and sorted(shared_list()) == [1, 2, 3]
+
+
+def test_earlier_lists_are_added_once(machines, tmp_path):
+    machines("laptop")
+    for name, tics in (("a", (1, 2)), ("b", (2, 3))):
+        (tmp_path / "old" / name).mkdir(parents=True)
+        stars(*tics).to_csv(tmp_path / "old" / name / "stars_searched.csv", index=False)
+    shared_hunt.add_lists([tmp_path / "old", tmp_path / "missing"])
+    shared_hunt.add_lists([tmp_path / "old"])
+    assert shared_list() == [1, 2, 3]
+
+
+def test_signals_that_pass_stay_out_of_the_public_log(tmp_path):
+    signals = pd.DataFrame({"tic": [111111111, 222222222, 333333333], "period": 2.0, "passed": [True, False, True], "failed": ["", "sde>=8", ""]})
+    signals.to_csv(tmp_path / "all_signals.csv", index=False)
+    signals[signals["passed"]].assign(list=["worth a look", "ruled out"]).to_csv(tmp_path / "candidates.csv", index=False)
+    look, rejected = shared_hunt.split_signals(tmp_path)
+    assert look["tic"].tolist() == [111111111]
+    assert sorted(rejected["tic"]) == [222222222, 333333333]
+    assert "111111111" not in shared_hunt.hide_stars("WARNING repeat check failed TIC 111111111: x")
+
+
+@pytest.mark.parametrize("candidates", ["\n", "tic,passed\n"])
+def test_a_batch_without_candidates(tmp_path, candidates):
+    (tmp_path / "candidates.csv").write_text(candidates)
+    (tmp_path / "all_signals.csv").write_text(candidates)
+    look, rejected = shared_hunt.split_signals(tmp_path)
+    assert look.empty and rejected.empty
+
+
+def fake_hunt(tics):
+    def search(pool, n, seed, out, extra):
+        (out / "plots").mkdir()
+        (out / "plots" / f"TIC{tics[0]}_s86_P2.500.png").write_bytes(b"plot")
+        stars(*tics).to_csv(out / "stars_searched.csv", index=False)
+        row = {"tic": tics[0], "period": 2.5, "t0": 1.0, "depth_ppm": 900.0, "dur_h": 2.0, "snr": 9.0, "failed": "", "passed": True,
+               "list": "worth a look", "repeats": None, "double_star_signs": ""}
+        pd.DataFrame([row]).to_csv(out / "all_signals.csv", index=False)
+        pd.DataFrame([row]).to_csv(out / "candidates.csv", index=False)
+        return True
+    return search
+
+
+def test_a_passing_signal_gets_a_private_draft_with_its_plot(machines, monkeypatch, tmp_path):
+    machines("github")
+    drafts = []
+    monkeypatch.setattr(shared_hunt, "draft", lambda tag, title, notes, files: drafts.append((tag, notes.read_text(), [Path(f).name for f in files])))
+    monkeypatch.setattr(shared_hunt, "search", fake_hunt([123456789, 5]))
+    monkeypatch.setattr(sys, "argv", ["x", "--machine", "github", "--stars", "2", "--keep", str(tmp_path / "keep")])
+    shared_hunt.main()
+    (tag, text, files), = drafts
+    assert tag == "signal-TIC123456789_P2.500" and "TIC123456789_s86_P2.500.png" in files
+    assert "not a planet candidate until" in text and "Signs of a second star: none seen" in text
+    assert json.loads((shared_hunt.LOG / "totals.json").read_text())["signals_to_look_at"] == 1
+    monkeypatch.setattr(sys, "argv", ["x", "--machine", "github", "--not-within", "12"])
+    monkeypatch.setattr(shared_hunt, "search", None)  # must not be called again tonight
+    shared_hunt.main()
+
+
+def test_a_batch_whose_draft_fails_on_github_is_not_saved(machines, monkeypatch, tmp_path):
+    machines("github")
+
+    def fail(*args):
+        raise subprocess.CalledProcessError(1, ["gh", "TIC123456789"])
+
+    monkeypatch.setattr(shared_hunt, "draft", fail)
+    monkeypatch.setattr(shared_hunt, "search", fake_hunt([123456789]))
+    monkeypatch.setattr(sys, "argv", ["x", "--machine", "github", "--stars", "1", "--keep", str(tmp_path / "keep")])
+    with pytest.raises(SystemExit) as stopped:
+        shared_hunt.main()
+    assert "123456789" not in str(stopped.value)
+    assert shared_list() == []
