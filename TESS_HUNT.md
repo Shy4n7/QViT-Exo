@@ -48,7 +48,8 @@ every 50 stars, so stopping loses one batch at most. `big_search.bat` also adds 
 of earlier searches from `../_bighunt`. Options after its name go to the scripts, for example
 `big_search.bat --stars 3000 --pools deep`.
 
-`totals.json` on that branch has the number of different stars searched so far.
+On that branch, `totals.json` has the number of different stars searched so far, `batches.csv` one line per
+batch, and `signals_rejected.csv` the strongest rejected signal of each star.
 
 A signal that passes every check becomes a draft release with its plot and numbers.
 Drafts are visible only to people who can write to this repository, and the public totals

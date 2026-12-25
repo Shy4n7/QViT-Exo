@@ -41,6 +41,10 @@ def stars(*tics):
     return pd.DataFrame({"tic": tics, "pool": "recent"})
 
 
+def batch(machine, passed=0):
+    return {"machine": machine, "pool": "recent", "judge": "models", "dips": 4, "passed": passed, "minutes": 1.5}
+
+
 def shared_list():
     shared_hunt.refresh_log()
     return shared_hunt.read_csv(shared_hunt.LOG / "stars_searched.csv", shared_hunt.STAR_COLUMNS)["tic"].tolist()
@@ -48,13 +52,16 @@ def shared_list():
 
 def test_both_machines_add_to_one_list_without_repeats(machines):
     machines("laptop")
-    shared_hunt.save("first", stars(1, 2), machine="laptop")
+    shared_hunt.save("first", stars(1, 2), batch=batch("laptop"))
     machines("github")
-    totals = shared_hunt.save("second", stars(2, 3), to_look_at=1, machine="github")
+    totals = shared_hunt.save("second", stars(2, 3).assign(ra=[20.0, 30.0]), batch=batch("github", passed=1))
     assert totals["stars"] == 3 and totals["signals_to_look_at"] == 1
     assert set(totals["last_search"]) == {"laptop", "github"}
     machines("laptop")
     assert shared_list() == [1, 2, 3]
+    assert pd.read_csv(shared_hunt.LOG / "stars_searched.csv")["ra"].tolist()[1:] == [20.0, 30.0]  # the gap of star 2 was filled
+    batches = pd.read_csv(shared_hunt.LOG / "batches.csv")
+    assert batches[["machine", "stars", "passed"]].values.tolist() == [["laptop", 2, 0], ["github", 2, 1]]
 
 
 def test_a_save_that_loses_the_race_keeps_the_stars_of_both(machines, monkeypatch):
@@ -87,12 +94,14 @@ def test_earlier_lists_are_added_once(machines, tmp_path):
 
 
 def test_signals_that_pass_stay_out_of_the_public_log(tmp_path):
-    signals = pd.DataFrame({"tic": [111111111, 222222222, 333333333], "period": 2.0, "passed": [True, False, True], "failed": ["", "sde>=8", ""]})
+    signals = pd.DataFrame({"tic": [111111111, 222222222, 333333333, 222222222], "period": 2.0, "snr": [9, 5, 9, 6],
+                            "passed": [True, False, True, False], "failed": ["", "sde>=8", "", "snr>=7.1"]})
     signals.to_csv(tmp_path / "all_signals.csv", index=False)
     signals[signals["passed"]].assign(list=["worth a look", "ruled out"]).to_csv(tmp_path / "candidates.csv", index=False)
     look, rejected = shared_hunt.split_signals(tmp_path)
     assert look["tic"].tolist() == [111111111]
-    assert sorted(rejected["tic"]) == [222222222, 333333333]
+    assert sorted(rejected["tic"]) == [222222222, 333333333]  # one signal per star, so a missing second one gives nothing away
+    assert rejected.set_index("tic")["snr"][222222222] == 6
     assert "111111111" not in shared_hunt.hide_stars("WARNING repeat check failed TIC 111111111: x")
 
 
