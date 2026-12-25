@@ -33,7 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BRANCH, LOG = "hunt-log", ROOT / ".hunt-log"
 MODELS, MODELS_TAG = ROOT / "models" / "tess", "hunt-models"
 CACHE = ROOT / "data" / "shared_fits"
-STAR_COLUMNS = ["tic", "pool", "sectors", "machine", "judge", "searched_on"]
+STAR_COLUMNS = ["tic", "ra", "dec", "pool", "sectors", "machine", "judge", "searched_on"]
+BATCH_COLUMNS = ["at", "machine", "pool", "judge", "stars", "dips", "passed", "minutes"]
 SIGNAL_COLUMNS = ["tic", "pool", "period", "t0", "depth_ppm", "dur_h", "snr", "model_prob", "failed"]
 RULED_OUT = "ruled out"
 PUSH_ATTEMPTS = 6
@@ -68,13 +69,13 @@ def read_totals() -> dict:
 
 
 def merge(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
-    """Every star once; the first entry stays."""
+    """Every star once; the first entry stays, and later ones only fill its gaps."""
     both = pd.concat([old, new], ignore_index=True) if len(old) else new
-    return both.astype({"tic": "int64"}).drop_duplicates("tic").reset_index(drop=True)
+    return both.astype({"tic": "int64"}).groupby("tic", sort=False, as_index=False).first().reindex(columns=STAR_COLUMNS)
 
 
-def save(message: str, stars: pd.DataFrame, rejected: pd.DataFrame | None = None, to_look_at: int = 0, machine: str | None = None) -> dict:
-    """Add to the shared list. If the other machine was faster, start again from its version."""
+def save(message: str, stars: pd.DataFrame, rejected: pd.DataFrame | None = None, batch: dict | None = None) -> dict:
+    """Add to the shared list. batch: BATCH_COLUMNS without at and stars. If the other machine was faster, start again from its version."""
     for attempt in range(PUSH_ATTEMPTS):
         refresh_log()
         table = merge(read_csv(LOG / "stars_searched.csv", STAR_COLUMNS), stars.reindex(columns=STAR_COLUMNS))
@@ -84,9 +85,13 @@ def save(message: str, stars: pd.DataFrame, rejected: pd.DataFrame | None = None
             rejected.round(5).to_csv(path, mode="a", header=not path.exists(), index=False, lineterminator="\n")
         totals = read_totals()
         totals["stars"] = len(table)
-        totals["signals_to_look_at"] += to_look_at
-        if machine:
-            totals["last_search"][machine] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        if batch:
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            totals["signals_to_look_at"] += batch["passed"]
+            totals["last_search"][batch["machine"]] = now
+            path = LOG / "batches.csv"
+            row = pd.DataFrame([{**batch, "at": now, "stars": len(stars)}], columns=BATCH_COLUMNS)
+            row.to_csv(path, mode="a", header=not path.exists(), index=False, lineterminator="\n")
         (LOG / "totals.json").write_text(json.dumps(totals, indent=2) + "\n")
         git("add", "-A", cwd=LOG)
         if not git("status", "--porcelain", cwd=LOG):
@@ -107,7 +112,7 @@ def add_lists(folders: list[Path]) -> None:
         print("No earlier lists found in", *folders)
         return
     stars = pd.concat([read_csv(f, STAR_COLUMNS) for f in files], ignore_index=True)
-    totals = save("Add the stars of earlier searches", stars.dropna(subset="tic").assign(machine="", judge="earlier search"))
+    totals = save("Add the stars of earlier searches", stars.dropna(subset="tic").round({"ra": 4, "dec": 4}).assign(machine="", judge="earlier search"))
     print(f"{len(files)} earlier lists read. The shared list now has {totals['stars']:,} stars.")
 
 
@@ -127,7 +132,10 @@ def search(pool: str, n: int, seed: int, out: Path, extra: list[str]) -> bool:
 
 
 def split_signals(out: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(signals to look at, rejected signals in the columns of the log)"""
+    """(signals to look at, the strongest rejected signal of each star in the columns of the log)
+
+    One per star, because the search finds two: a star with only one rejected signal would give away that its other one passed.
+    """
     try:
         candidates = pd.read_csv(out / "candidates.csv")
     except pd.errors.EmptyDataError:
@@ -137,7 +145,9 @@ def split_signals(out: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     signals = read_csv(out / "all_signals.csv", [*SIGNAL_COLUMNS, "passed"])
     failed = signals[signals["passed"] != True]  # noqa: E712
     rejected = [t.reindex(columns=SIGNAL_COLUMNS) for t in (failed, ruled_out.assign(failed=RULED_OUT)) if len(t)]
-    return look, pd.concat(rejected, ignore_index=True) if rejected else pd.DataFrame(columns=SIGNAL_COLUMNS)
+    if not rejected:
+        return look, pd.DataFrame(columns=SIGNAL_COLUMNS)
+    return look, pd.concat(rejected, ignore_index=True).sort_values("snr", ascending=False).drop_duplicates("tic")
 
 
 def notice(signal: pd.Series) -> str:
@@ -231,20 +241,21 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
             ok = search(pool, min(a.batch, a.stars - done), int(began), out, extra)
-            stars = read_csv(out / "stars_searched.csv", ["tic", "pool", "sectors"]) if ok else pd.DataFrame()
+            stars = read_csv(out / "stars_searched.csv", ["tic", "ra", "dec", "pool", "sectors"]) if ok else pd.DataFrame()
             if stars.empty:
                 failures += 1
                 print("This batch failed, so its stars are not on the list.")
                 continue
             look, rejected = split_signals(out)
+            dips = len(read_csv(out / "all_signals.csv", ["tic"]))
             for _, signal in look.iterrows():
                 if not keep_signal(signal, out, a.keep):
                     if a.machine == "github":
                         sys.exit("A signal passed, but its private draft could not be made. The batch was not saved.")
                     print(f"No draft on GitHub, so the plot is only in {a.keep}.")
         today = datetime.now(timezone.utc).date().isoformat()
-        totals = save(f"Search {len(stars)} {pool} stars on {a.machine}", stars.assign(machine=a.machine, judge=judge, searched_on=today),
-                      rejected, len(look), a.machine)
+        totals = save(f"Search {len(stars)} {pool} stars on {a.machine}", stars.round({"ra": 4, "dec": 4}).assign(machine=a.machine, judge=judge, searched_on=today),
+                      rejected, {"machine": a.machine, "pool": pool, "judge": judge, "dips": dips, "passed": len(look), "minutes": round((time.time() - began) / 60, 1)})
         done, found, longest = done + len(stars), found + len(look), max(longest, time.time() - began)
         print(f"{done} stars searched, {found} signals to look at. All searches together: {totals['stars']:,} stars.", flush=True)
     if a.stars and not done:
