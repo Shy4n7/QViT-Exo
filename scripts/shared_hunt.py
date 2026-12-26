@@ -36,6 +36,8 @@ CACHE = ROOT / "data" / "shared_fits"
 STAR_COLUMNS = ["tic", "ra", "dec", "pool", "sectors", "machine", "judge", "searched_on"]
 BATCH_COLUMNS = ["at", "machine", "pool", "judge", "stars", "dips", "passed", "minutes"]
 SIGNAL_COLUMNS = ["tic", "pool", "period", "t0", "depth_ppm", "dur_h", "snr", "model_prob", "failed"]
+CLOSEST_COLUMNS = ["tic", "period", "depth_ppm", "model_prob", "failed"]
+SAME_NIGHT = timedelta(hours=6)
 RULED_OUT = "ruled out"
 PUSH_ATTEMPTS = 6
 MAX_FAILURES = 3
@@ -68,6 +70,18 @@ def read_totals() -> dict:
     return json.loads(path.read_text()) if path.exists() else {"stars": 0, "signals_to_look_at": 0, "last_search": {}}
 
 
+def closest(best: dict | None, rejected: pd.DataFrame | None, now: str) -> dict | None:
+    """The rejected signal of one night that the models liked most. The front page tells its story."""
+    if best and datetime.fromisoformat(now) - datetime.fromisoformat(best["at"]) > SAME_NIGHT:
+        best = None
+    if rejected is None or not rejected["model_prob"].notna().any():
+        return best
+    top = rejected.loc[rejected["model_prob"].astype(float).idxmax(), CLOSEST_COLUMNS]
+    if best and best["model_prob"] >= top["model_prob"]:
+        return best
+    return {"at": now, "tic": int(top["tic"]), "failed": str(top["failed"]), **{k: round(float(top[k]), 5) for k in ("period", "depth_ppm", "model_prob")}}
+
+
 def merge(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
     """Every star once; the first entry stays, and later ones only fill its gaps."""
     both = pd.concat([old, new], ignore_index=True) if len(old) else new
@@ -89,6 +103,7 @@ def save(message: str, stars: pd.DataFrame, rejected: pd.DataFrame | None = None
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             totals["signals_to_look_at"] += batch["passed"]
             totals["last_search"][batch["machine"]] = now
+            totals["closest"] = closest(totals.get("closest"), rejected, now)
             path = LOG / "batches.csv"
             row = pd.DataFrame([{**batch, "at": now, "stars": len(stars)}], columns=BATCH_COLUMNS)
             row.to_csv(path, mode="a", header=not path.exists(), index=False, lineterminator="\n")

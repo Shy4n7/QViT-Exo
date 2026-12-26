@@ -64,6 +64,26 @@ def test_both_machines_add_to_one_list_without_repeats(machines):
     assert batches[["machine", "stars", "passed"]].values.tolist() == [["laptop", 2, 0], ["github", 2, 1]]
 
 
+def signals(*rows):
+    return pd.DataFrame([{"tic": tic, "period": 16.78167, "depth_ppm": 673.0, "model_prob": prob, "failed": "sde>=8"} for tic, prob in rows]).reindex(columns=shared_hunt.SIGNAL_COLUMNS)
+
+
+def test_the_closest_call_of_a_night_is_kept(machines):
+    machines("github")
+    first = shared_hunt.save("first", stars(1, 2), signals((1, 0.3), (2, None)), batch("github"))
+    assert (first["closest"]["tic"], first["closest"]["model_prob"]) == (1, 0.3)
+    assert shared_hunt.save("second", stars(3), signals((3, 0.1)), batch("github"))["closest"]["tic"] == 1
+    assert shared_hunt.save("third", stars(4), signals((4, 0.34)), batch("github"))["closest"]["tic"] == 4
+
+
+def test_the_closest_call_of_the_night_before_is_forgotten():
+    old = {"at": "2026-12-26T22:10:00+00:00", "tic": 1, "model_prob": 0.3}
+    assert shared_hunt.closest(old, None, "2026-12-26T22:15:00+00:00") == old
+    assert shared_hunt.closest(old, None, "2026-12-27T22:10:00+00:00") is None
+    assert shared_hunt.closest(old, signals((2, None)), "2026-12-27T22:10:00+00:00") is None
+    assert shared_hunt.closest(old, signals((2, 0.02)), "2026-12-27T22:10:00+00:00")["tic"] == 2
+
+
 def test_a_save_that_loses_the_race_keeps_the_stars_of_both(machines, monkeypatch):
     machines("laptop")
     shared_hunt.save("first", stars(1))
