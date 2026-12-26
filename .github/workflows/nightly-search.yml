@@ -10,11 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       stars:
-        description: How many new stars
+        description: How many new stars (0 only sends the message)
         default: "100"
 
 permissions:
   contents: write  # for the branch hunt-log and the draft releases
+  issues: write  # for the message after a search
 
 concurrency:
   group: nightly-search
@@ -29,6 +30,7 @@ jobs:
       # a run started by hand always searches
       NOT_WITHIN: ${{ github.event_name == 'schedule' && '12' || '0' }}
     steps:
+      - run: echo "BEGAN=$(date -u +%Y-%m-%dT%H:%M:%S)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -49,3 +51,39 @@ jobs:
           git config user.name "Shyan Paul"
           git config user.email "132336657+Shy4n7@users.noreply.github.com"
           python scripts/shared_hunt.py --machine github --pools recent --stars "$STARS" --batch 50 --minutes 60 --not-within "$NOT_WITHIN" --workers 4
+      - name: Wait until the public list has this search, then tell the owner
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+          LIST: https://raw.githubusercontent.com/${{ github.repository }}/hunt-log
+          PORTFOLIO: https://shy4n7.github.io/shyan-portfolio/qvit-exo
+          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            .github/tell.sh "Problem: tonight's planet search did not finish. See $LOG"
+            exit
+          fi
+          git fetch -q origin hunt-log
+          total=$(git show FETCH_HEAD:totals.json | jq .stars)
+          # the times are ISO 8601 in UTC, so they sort as text
+          read -r stars passed < <(git show FETCH_HEAD:batches.csv | awk -F, -v began="$BEGAN" 'NR > 1 && $1 >= began { stars += $5; passed += $7 } END { print stars + 0, passed + 0 }')
+          if [ "$stars" = 0 ]; then
+            if [ "$GITHUB_EVENT_NAME" = schedule ]; then echo "An earlier run did tonight's search, so there is nothing to tell."; exit; fi
+            text="Test message, no new search. $total stars searched so far."
+          elif [ "$passed" = 0 ]; then
+            text="$stars new stars searched, nothing passed every check. $total so far."
+          else
+            text="$passed signal(s) passed every check in $stars new stars, and wait as private drafts under Releases. $total so far."
+          fi
+          for _ in $(seq 30); do
+            live=$(curl -sf "$LIST/totals.json?at=$RANDOM" | jq .stars || true)
+            [ "$live" = "$total" ] && break
+            sleep 15
+          done
+          if [ "$live" != "$total" ]; then
+            .github/tell.sh "Problem: the planet search ran, but the public list still shows older numbers. $text See $LOG"
+          elif ! curl -sfo /dev/null "$PORTFOLIO/room/"; then
+            .github/tell.sh "Planet search updated, but the control room did not open. $text"
+          else
+            .github/tell.sh "Planet search updated. $text The control room and the portfolio show the new numbers: $PORTFOLIO/room/"
+          fi
