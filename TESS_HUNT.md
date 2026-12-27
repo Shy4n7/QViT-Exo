@@ -39,7 +39,7 @@ Tests (no network): `pytest tests/test_tess_hunt.py --noconftest -o addopts=""`
 
 | Where | What | How |
 |---|---|---|
-| GitHub, every night | 100 new stars from the newest sectors | `.github/workflows/nightly-search.yml` |
+| GitHub, every night | 100 new stars from the newest sectors, then 50 from the `deep` pool | `.github/workflows/nightly-search.yml` |
 | Laptop, when started | 1,000 stars per start from the `deep` and `oldest` pools, on the GPU | double-click `big_search.bat` |
 
 Both run `scripts/shared_hunt.py`. It keeps every searched star on the branch

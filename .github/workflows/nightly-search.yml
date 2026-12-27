@@ -11,7 +11,10 @@ on:
     inputs:
       stars:
         description: How many new stars (0 only sends the message)
-        default: "100"
+        default: "150"
+      pools:
+        description: Which kinds of stars, taking turns every 50 (recent, deep, oldest)
+        default: recent recent deep
 
 permissions:
   contents: write  # for the branch hunt-log and the draft releases
@@ -26,7 +29,9 @@ jobs:
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
-      STARS: ${{ inputs.stars || '100' }}
+      STARS: ${{ inputs.stars || '150' }}
+      # deep: up to 24 sectors per star, for smaller planets. Last, because it is the slowest
+      POOLS: ${{ inputs.pools || 'recent recent deep' }}
       # a run started by hand always searches
       NOT_WITHIN: ${{ github.event_name == 'schedule' && '12' || '0' }}
     steps:
@@ -50,7 +55,7 @@ jobs:
         run: |
           git config user.name "Shyan Paul"
           git config user.email "132336657+Shy4n7@users.noreply.github.com"
-          python scripts/shared_hunt.py --machine github --pools recent --stars "$STARS" --batch 50 --minutes 60 --not-within "$NOT_WITHIN" --workers 4
+          python scripts/shared_hunt.py --machine github --pools $POOLS --stars "$STARS" --batch 50 --minutes 60 --not-within "$NOT_WITHIN" --workers 4
       - name: Wait until the public list has this search, then tell the owner
         if: always()
         env:
