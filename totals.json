@@ -1,7 +1,15 @@
 {
-  "stars": 7488,
+  "stars": 7538,
   "signals_to_look_at": 2,
   "last_search": {
-    "github": "2026-12-26T22:14:14+00:00"
+    "github": "2026-12-27T22:34:57+00:00"
+  },
+  "closest": {
+    "at": "2026-12-27T22:34:57+00:00",
+    "tic": 232611241,
+    "failed": "ruled out",
+    "period": 1.49325,
+    "depth_ppm": 805.78781,
+    "model_prob": 0.53257
   }
 }
