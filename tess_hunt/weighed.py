@@ -20,8 +20,9 @@ from .dip_views import DipViews, build_signal, dip_features
 from .image_model import DEVICE, ImageModel, combined_inputs
 
 FILE = "weighed.joblib"
-# These cost almost no planets on the stars outside the blind test.
-STRICT = {"snr>=7.1", "n_transits>=2", "orbit_outside_star", "not_sinusoid", "not_too_short", "no_known_neighbour_match"}
+# These cost almost no planets on the stars outside the blind test. The last two only exist for stars with many sectors (steady.py).
+STRICT = {"snr>=7.1", "n_transits>=2", "orbit_outside_star", "not_sinusoid", "not_too_short", "no_known_neighbour_match",
+          "stands_out", "even_dips"}
 BATCH = 512
 
 

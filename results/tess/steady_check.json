@@ -1,0 +1,35 @@
+{
+  "limits": {
+    "strength": 4.0,
+    "unevenness": 3.0
+  },
+  "limits_set_on": {
+    "deep_stars": 26,
+    "artificial_planets": 520
+  },
+  "test_on_other_stars": {
+    "deep_stars": 28,
+    "sectors": 24,
+    "artificial_planets_recovered": 169,
+    "kept": 157,
+    "up_to_1.75_earth_radii": {
+      "recovered": 48,
+      "kept": 46
+    }
+  },
+  "known_tess_planets_outside_blind_test": {
+    "up_to_8_sectors": {
+      "planets": 167,
+      "kept": 160
+    },
+    "more_than_4_sectors": {
+      "planets": 50,
+      "kept": 48
+    }
+  },
+  "accepted_by_the_models_in_the_first_nightly_deep_search": {
+    "signals": 3,
+    "rejected_by_this_check": 3
+  },
+  "note": "The artificial planets were refitted near their true period and not searched for from scratch. Recovered: signal-to-noise of at least 7.1, the strict rules passed, and a measured depth between 0.5 and 1.6 times the true one."
+}

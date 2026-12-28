@@ -42,10 +42,12 @@ from tess_hunt.pixels import pixel_check_with_images
 from tess_hunt.report import plot_signal, write_summary
 from tess_hunt.score import baseline_score
 from tess_hunt.sectors import search_star
+from tess_hunt.steady import steady_check, steady_checks
 from tess_hunt.targets import POOLS
 from tess_hunt.weighed import load, passes_strict
 
 RECENT_SECTORS = 7
+MODELS_KNOW_SECTORS = 4  # the models learned from at most this many sectors per star
 BATCH = 50
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -167,6 +169,12 @@ def main():
                 row = {**row, "n_known_within_2arcmin": len(near), "star_radius": star["radius"], "star_teff": star["teff"], "ra": star["ra"], "dec": star["dec"]}
                 star = {**star, **{k: row[k] for k in ("sector", "camera", "ccd")}}
                 weigh = model is not None and author == "TESS-SPOC" and passes_strict(row["failed"])
+                if (row["passed"] or weigh) and len(files[star["tic"]]) > MODELS_KNOW_SECTORS:
+                    dips = steady_checks(steady_check(t, f, sig.period, sig.t0, sig.duration))
+                    checks, steady = {**checks, **dips}, all(ok for ok, *_ in dips.values())
+                    row = {**row, "passed": row["passed"] and steady, "failed": ";".join(k for k, v in checks.items() if not v[0]),
+                           **{f"chk_{k}": v[1] for k, v in dips.items()}}
+                    weigh = weigh and steady
                 if row["passed"] or weigh:
                     pixel, images[len(rows)] = pixel_check_with_images(star, sig.period, sig.t0, sig.duration)
                     on_target, off_target = pixel["verdict"] == "on_target", pixel["verdict"] == "off_target"

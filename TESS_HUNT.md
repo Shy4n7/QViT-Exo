@@ -74,6 +74,11 @@ decide alone, so more false alarms get through. The column `judge` says which of
    object within 2' at the same period or a simple multiple. Soft flags:
    duration too long for the star, transits at data-gap edges. A dip shorter than a
    quarter of a central transit is rejected too.
+   For stars with more than four sectors, more than the models learned from, every dip is also
+   compared with the days around it (`tess_hunt/steady.py`): the dips must stand out from the
+   star's own changes and be alike. On 28 test stars this kept 157 of 169 recovered artificial
+   planets, and it rejected all 3 signals that the models had accepted in the first nightly deep
+   search (`results/tess/steady_check.json`).
    If `scripts/train_weighed.py` has been run, only SNR, the number of transits, the
    orbit, the sinusoid test, the too-short test and the neighbour match stay strict
    (`STRICT` in `tess_hunt/weighed.py`). The trained model weighs the other checks
