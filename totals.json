@@ -1,15 +1,15 @@
 {
-  "stars": 7788,
-  "signals_to_look_at": 5,
+  "stars": 7838,
+  "signals_to_look_at": 6,
   "last_search": {
-    "github": "2026-12-29T02:33:58+00:00"
+    "github": "2026-12-29T23:52:23+00:00"
   },
   "closest": {
-    "at": "2026-12-29T02:06:10+00:00",
-    "tic": 283673472,
-    "failed": "sde>=8;dip_on_target",
-    "period": 2.94047,
-    "depth_ppm": 2255.16186,
-    "model_prob": 0.1938
+    "at": "2026-12-29T23:52:23+00:00",
+    "tic": 408581814,
+    "failed": "nan",
+    "period": 1.63261,
+    "depth_ppm": 145.16675,
+    "model_prob": 0.17734
   }
 }
