@@ -51,6 +51,9 @@ of earlier searches from `../_bighunt`. Options after its name go to the scripts
 On that branch, `totals.json` has the number of different stars searched so far, `batches.csv` one line per
 batch, and `signals_rejected.csv` the strongest rejected signal of each star.
 
+GitHub sometimes skips a scheduled night. `.github/workflows/missed-search.yml` checks twice a day and
+messages the owner in the issue "Run updates" if the last search on GitHub is 30 or more hours old.
+
 A signal that passes every check becomes a draft release with its plot and numbers.
 Drafts are visible only to people who can write to this repository, and the public totals
 only count them. It is a signal to look at, nothing more, until the steps under

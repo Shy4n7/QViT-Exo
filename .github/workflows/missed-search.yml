@@ -1,0 +1,32 @@
+name: Missed search check
+
+# The nightly search reports its own failures, but a run that GitHub never starts cannot.
+# Twice a day, because GitHub starts scheduled jobs late or skips them. Both are after the
+# last chance of the night, and the owner gets one message a day at most.
+on:
+  schedule:
+    - cron: "47 5 * * *"  # 11:17 AM in India
+    - cron: "47 9 * * *"
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Send a message if the last search is at least this many hours old
+        default: "30"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: missed-search
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOURS: ${{ inputs.hours || '30' }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/watch.sh
