@@ -44,7 +44,7 @@ def test_lists(monkeypatch, tmp_path):
     monkeypatch.setattr(binaries, "fetch_eclipsing", lambda stars: NO_DOUBLE_STARS)
     marked = add_lists(candidates)
     assert marked["list"].tolist() == [STRONG] + [WORTH_A_LOOK] * 4
-    assert marked["double_star_signs"].tolist() == ["", "", "wobble", "", None]
+    assert marked["double_star_signs"].tolist() == ["none seen", "none seen", "wobble", "none seen", None]
     row = {"pool": "p", "sector": 1, "t0": 1.0, "dur_h": 1.0, "depth_ppm": 900.0, "snr": 9.0, "score": 0.5, "neighbour_ruled_out": None}
     text = write_summary(tmp_path, [], {}, [{**row, **r} for r in marked.to_dict("records")]).read_text()
     assert "| strong | 1 |" in text and "| wobble |" in text and "| unknown | unknown | no | unknown |" in text

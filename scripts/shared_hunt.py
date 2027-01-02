@@ -175,7 +175,7 @@ def notice(signal: pd.Series) -> str:
         f"- Star: [TIC {signal['tic']}](https://exofop.ipac.caltech.edu/tess/target.php?id={signal['tic']})",
         f"- Period: {signal['period']:.5f} days", f"- Depth: {signal['depth_ppm']:.0f} ppm", f"- Signal strength (SNR): {signal['snr']:.1f}",
         f"- List: {value('list')}", f"- Model score: {value('model_prob', '{:.2f}')}", f"- Dips repeat in other sectors: {value('repeats')}",
-        f"- Signs of a second star: {value('double_star_signs', missing='none seen')}", "",
+        f"- Signs of a second star: {value('double_star_signs')}", "",
         "Look at the plot first: clear dips in both colours, and a flat bottom panel. The next steps are in TESS_HUNT.md."])
 
 
