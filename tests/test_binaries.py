@@ -60,3 +60,12 @@ def test_a_neighbour_with_two_thirds_of_the_period_explains_the_dips():
     for period in (0.511866, 0.511799):
         assert known_eclipsing(pd.Series({"tic": 520613217, "period": period}), neighbour) == "Gaia DR3 5233484243656239488"
     assert known_eclipsing(pd.Series({"tic": 520613217, "period": 0.45}), neighbour) == ""
+
+
+def test_a_signal_that_mostly_vanishes_in_other_sectors_is_not_strong(monkeypatch):
+    monkeypatch.setattr(binaries, "fetch_gaia", lambda stars: pd.DataFrame([QUIET] * 5, index=range(1, 6)))
+    monkeypatch.setattr(binaries, "fetch_eclipsing", lambda stars: NO_DOUBLE_STARS)
+    # star 3 is shallower but clearly there, star 4 has no other sectors
+    candidates = pd.DataFrame({"tic": range(1, 6), "ra": 0.0, "dec": 0.0, "period": 2.0, "model_prob": 0.9,
+                               "repeats": [None, None, True, None, True], "depth_kept": [0.06, 0.48, 0.3, None, 0.9]})
+    assert add_lists(candidates).set_index("tic")["list"].sort_index().tolist() == [WORTH_A_LOOK, WORTH_A_LOOK, STRONG, STRONG, STRONG]

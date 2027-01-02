@@ -2,7 +2,9 @@
 import numpy as np
 import pytest
 
+from tess_hunt.detect import Signal, refit
 from tess_hunt.pipeline import process
+from tess_hunt.vet import vet
 
 STAR = dict(tic=1, pool="test", sector=0, tmag=11.0, radius=1.0, mass=1.0)
 
@@ -90,6 +92,23 @@ def test_huge_planet_radius_rejected():
     assert "rp<2RJ" in r["failed"]
 
 
+def test_a_small_dip_on_a_giant_star_is_not_a_planet():
+    # 0.25% of a star of 10.8 solar radii is an object of more than 5 Jupiter radii
+    t, f = sector(6)
+    f = f - box(t, 6.3, 1.1, 5.4 / 24, 2500e-6)
+    failed = best(process(dict(STAR, radius=10.8), t, f), period=6.3)["failed"].split(";")
+    assert {"rp<2RJ", "rp<3RJ"} <= set(failed)
+
+
+def test_a_puffy_planet_stays_below_the_strict_size_limit():
+    t, f = sector(6)
+    f = f - box(t, 2.49, 1.1, 3 / 24, 23000e-6)
+    r = best(process(dict(STAR, radius=1.6), t, f))
+    failed = r["failed"].split(";")
+    assert abs(r["period"] - 2.49) < 0.02
+    assert "rp<2RJ" in failed and "rp<3RJ" not in failed
+
+
 def test_small_planet_under_variability():
     t, f = sector(1)
     f = f - box(t, 6.3, 2.3, 3 / 24, 900e-6)
@@ -123,6 +142,26 @@ def test_dip_far_too_short_for_its_orbit_rejected():
     r = best(process(star, t, f), period=9.3)
     assert r["failed"] == "not_too_short"
     assert best(process(dict(star, radius=None), t, f), period=9.3)["passed"]
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_a_smooth_wave_found_at_a_multiple_of_its_period_is_rejected(n):
+    # the search starts at 0.5 days, so it finds faster waves at two, three or four times their period
+    t = sector(9)[0]
+    f = 1 + 400e-6 * np.sin(2 * np.pi * t / (0.51 / n)) + np.random.default_rng(9).normal(0, 300e-6, t.size)
+    flat = f / np.median(f)
+    found = Signal(0.51, t[0] + 0.75 * 0.51 / n, 0.06, 0, 0, 0, 20.0)
+    sig, flat = refit(t, flat, found, 300e-6)
+    checks = vet(sig, t, flat)[1]
+    assert checks["not_sinusoid"][0]  # the check at the found period alone misses it
+    assert not checks["not_short_wave"][0]
+
+
+def test_a_planet_close_to_its_star_is_not_a_wave():
+    t = sector(10)[0]
+    f = 1 - box(t, 0.6, 0.3, 1.5 / 24, 600e-6) + np.random.default_rng(10).normal(0, 300e-6, t.size)
+    sig, flat = refit(t, f, Signal(0.6, t[0] + (0.3 - t[0]) % 0.6, 1.5 / 24, 0, 0, 0, 20.0), 300e-6)
+    assert vet(sig, t, flat)[1]["not_short_wave"][0]
 
 
 def test_qvit_scorer_runs_and_reads_planet_class(tmp_path):
