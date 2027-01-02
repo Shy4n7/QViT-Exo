@@ -34,7 +34,7 @@ def test_known_double_stars_and_dips_that_do_not_repeat_are_ruled_out(monkeypatc
     marked = add_lists(candidates).set_index("tic")
     assert marked.loc[[1, 2, 5], "list"].tolist() == [RULED_OUT] * 3  # same star, neighbour with twice the period, no repeat
     assert marked.loc[[3, 4, 6], "list"].tolist() == [STRONG] * 3  # a neighbour with another period, a planet, nothing known
-    assert marked["known_double_star"].sort_index().tolist() == ["A", "B", "", "", "", ""]
+    assert marked["known_double_star"].sort_index().tolist() == ["A", "B", "no", "no", "no", "no"]
 
 
 def test_lists(monkeypatch, tmp_path):

@@ -39,6 +39,7 @@ SIGNAL_COLUMNS = ["tic", "pool", "period", "t0", "depth_ppm", "dur_h", "snr", "m
 CLOSEST_COLUMNS = ["tic", "period", "depth_ppm", "model_prob", "failed"]
 SAME_NIGHT = timedelta(hours=6)
 RULED_OUT = "ruled out"
+ONLINE_CHECKS = {"neighbour_dip_ppm": "neighbouring stars", "double_star_signs": "signs of a second star", "known_double_star": "known double stars"}
 PUSH_ATTEMPTS = 6
 MAX_FAILURES = 3
 STAY_AWAKE = 0x80000001  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
@@ -169,13 +170,15 @@ def notice(signal: pd.Series) -> str:
     def value(name, text="{}", missing="unknown"):
         return missing if pd.isna(signal.get(name)) else text.format(signal[name])
 
+    unanswered = ", ".join(check for name, check in ONLINE_CHECKS.items() if pd.isna(signal.get(name)))
     return "\n".join([
         "**A signal to look at.** It passed the automatic checks. Most signals like this turn out to be false alarms, "
         "so it is not a planet candidate until a person has looked at it.", "",
         f"- Star: [TIC {signal['tic']}](https://exofop.ipac.caltech.edu/tess/target.php?id={signal['tic']})",
         f"- Period: {signal['period']:.5f} days", f"- Depth: {signal['depth_ppm']:.0f} ppm", f"- Signal strength (SNR): {signal['snr']:.1f}",
         f"- List: {value('list')}", f"- Model score: {value('model_prob', '{:.2f}')}", f"- Dips repeat in other sectors: {value('repeats')}",
-        f"- Signs of a second star: {value('double_star_signs')}", "",
+        f"- Signs of a second star: {value('double_star_signs')}",
+        *([f"- Checks without an answer: {unanswered}"] if unanswered else []), "",
         "Look at the plot first: clear dips in both colours, and a flat bottom panel. The next steps are in TESS_HUNT.md."])
 
 
