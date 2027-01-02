@@ -139,7 +139,7 @@ def fake_hunt(tics):
         (out / "plots" / f"TIC{tics[0]}_s86_P2.500.png").write_bytes(b"plot")
         stars(*tics).to_csv(out / "stars_searched.csv", index=False)
         row = {"tic": tics[0], "period": 2.5, "t0": 1.0, "depth_ppm": 900.0, "dur_h": 2.0, "snr": 9.0, "failed": "", "passed": True,
-               "list": "worth a look", "repeats": None, "double_star_signs": ""}
+               "list": "worth a look", "repeats": None, "double_star_signs": "none seen"}
         pd.DataFrame([row]).to_csv(out / "all_signals.csv", index=False)
         pd.DataFrame([row]).to_csv(out / "candidates.csv", index=False)
         return True
@@ -175,3 +175,40 @@ def test_a_batch_whose_draft_fails_on_github_is_not_saved(machines, monkeypatch,
         shared_hunt.main()
     assert "123456789" not in str(stopped.value)
     assert shared_list() == []
+
+
+def test_the_notice_says_unknown_if_gaia_could_not_be_asked(monkeypatch, tmp_path):
+    from tess_hunt import binaries
+
+    quiet = {"ruwe": 1.0, "non_single": 0, "rv_amplitude": 3.0, "rv_misfit": 0.5, "rv_constant_probability": 0.6, "rv_visits": 20, "rv_teff": 5500}
+    monkeypatch.setattr(binaries, "fetch_eclipsing", lambda stars: pd.DataFrame(columns=["target", "distance", "name", "period"]))
+    monkeypatch.setattr(binaries, "fetch_gaia", lambda stars: pd.DataFrame([quiet], index=[1]))  # no answer for star 2
+    candidates = pd.DataFrame({"tic": [1, 2], "ra": 0.0, "dec": 0.0, "period": 2.5, "depth_ppm": 900.0, "snr": 9.0, "model_prob": 0.9})
+    binaries.add_lists(candidates).to_csv(tmp_path / "candidates.csv", index=False)
+    (tmp_path / "all_signals.csv").write_text("tic,passed\n")
+    notices = {s["tic"]: shared_hunt.notice(s) for _, s in shared_hunt.split_signals(tmp_path)[0].iterrows()}
+    assert "Signs of a second star: none seen" in notices[1]
+    assert "Signs of a second star: unknown" in notices[2]
+
+
+def test_the_notice_names_the_checks_that_got_no_answer(monkeypatch, tmp_path):
+    from tess_hunt import binaries, neighbours
+
+    def offline(*args):
+        raise OSError("offline")
+
+    def notices():
+        candidates = pd.DataFrame({"tic": [1], "ra": 0.0, "dec": 0.0, "period": 2.5, "depth_ppm": 900.0, "snr": 9.0, "model_prob": 0.9})
+        binaries.add_lists(neighbours.add_neighbour_check(candidates)).to_csv(tmp_path / "candidates.csv", index=False)
+        return shared_hunt.notice(shared_hunt.split_signals(tmp_path)[0].iloc[0])
+
+    (tmp_path / "all_signals.csv").write_text("tic,passed\n")
+    for module, name in ((binaries, "fetch_gaia"), (binaries, "fetch_eclipsing"), (neighbours, "fetch_neighbours")):
+        monkeypatch.setattr(module, name, offline)
+    assert "Checks without an answer: neighbouring stars, signs of a second star, known double stars" in notices()
+    monkeypatch.setattr(binaries, "fetch_eclipsing", lambda stars: pd.DataFrame(columns=["target", "distance", "name", "period"]))
+    monkeypatch.setattr(neighbours, "fetch_neighbours", lambda stars: pd.DataFrame({"target": [1], "neighbour": [1], "distance": [0.0], "tmag": [10.0]}))
+    assert "Checks without an answer: signs of a second star\n" in notices()
+    quiet = {"ruwe": 1.0, "non_single": 0, "rv_amplitude": 3.0, "rv_misfit": 0.5, "rv_constant_probability": 0.6, "rv_visits": 20, "rv_teff": 5500}
+    monkeypatch.setattr(binaries, "fetch_gaia", lambda stars: pd.DataFrame([quiet], index=[1]))
+    assert "Checks without an answer" not in notices()

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from tess_hunt import catalogs, mast_fast
-from tess_hunt.mast_fast import choose, spoc_sectors, stars_from_lists
+from tess_hunt.mast_fast import choose, spoc_sectors, stars_from_lists, tic_stars
 
 LINE = ("curl -f --output 's{s:04d}/x_lc.fits' 'https://mast.stsci.edu/api/v0.1/Download/file/?uri=mast:HLSP/tess-spoc/s{s:04d}/"
         "hlsp_tess-spoc_tess_phot_{t:016d}-s{s:04d}_tess_v1_lc.fits'\n")
@@ -71,3 +71,19 @@ def test_stars_of_earlier_hunts_count_as_known(monkeypatch, tmp_path):
     known = catalogs.KnownObjects(tmp_path, files)
     assert [known.is_known(t) for t in (5, 7, 8, 9)] == [True, True, True, False]
     assert not catalogs.KnownObjects(tmp_path).is_known(7)
+
+
+def test_a_star_without_a_listed_size_gets_one_from_its_brightness_and_distance():
+    # a giant, the Sun at 10 parsec, a star without a distance
+    table = pd.DataFrame({"ID": [1, 2, 3], "objType": "STAR", "lumclass": None, "ra": 1.0, "dec": 2.0, "Tmag": 11.0, "rad": np.nan,
+                          "Vmag": [12.0, 4.81, 12.0], "Kmag": [9.35, 3.27, 9.0], "d": [1400.0, 10.0, np.nan]})
+    sizes = {tic: star["radius"] for tic, star in tic_stars(table, "recent", KNOWN).items()}
+    assert 9 < sizes[1] < 13
+    assert abs(sizes[2] - 1) < 0.1
+    assert sizes[3] is None
+
+
+def test_a_listed_size_is_kept():
+    table = pd.DataFrame({"ID": [1], "objType": "STAR", "lumclass": None, "ra": 1.0, "dec": 2.0, "Tmag": 11.0, "rad": 0.7,
+                          "Vmag": 12.0, "Kmag": 9.35, "d": 1400.0})
+    assert tic_stars(table, "recent", KNOWN)[1]["radius"] == 0.7

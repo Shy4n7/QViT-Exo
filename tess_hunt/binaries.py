@@ -13,6 +13,7 @@ import logging
 import pandas as pd
 
 from .neighbours import cone_search
+from .repeat import MIN_DEPTH_KEPT
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ MAX_RUWE = 2.0
 MAX_RV_AMPLITUDE = 20.0  # km/s
 STRONG_SCORE = 0.5       # chosen on the validation and calibration stars
 STRONG, WORTH_A_LOOK, RULED_OUT = "strong", "worth a look", "ruled out"
+NO_SIGNS, NOT_KNOWN = "none seen", "no"  # in words, because a CSV file cannot tell an empty text from a check that failed
 
 VARIABLES = "B/vsx/vsx"  # the TESS eclipsing binary catalogue (J/ApJS/258/16) also lists many planets
 SAME_STAR_ARCSEC, LIGHT_ARCSEC = 4.0, 63.0  # three pixels can still add light
@@ -67,9 +69,10 @@ def known_eclipsing(candidate: pd.Series, eclipsing: pd.DataFrame) -> str:
 
 
 def add_lists(candidates: pd.DataFrame) -> pd.DataFrame:
-    """candidates: tic, ra, dec, period and maybe model_prob and repeats. Adds double_star_signs, known_double_star (None if unknown) and list.
+    """candidates: tic, ra, dec, period and maybe model_prob, repeats and depth_kept. Adds double_star_signs and known_double_star (None if unknown), and list.
 
-    Strong candidates have a high model score and a Gaia entry without any sign.
+    Strong candidates have a high model score, a Gaia entry without any sign, and dips that do not mostly vanish in other sectors,
+    even if those sectors are too weak to rule the candidate out.
     """
     try:
         gaia = fetch_gaia(candidates[["tic", "ra", "dec"]].drop_duplicates("tic"))
@@ -85,8 +88,10 @@ def add_lists(candidates: pd.DataFrame) -> pd.DataFrame:
         log.warning("known double star check skipped: %s", e)
         known = [None] * len(candidates)
     back = candidates["repeats"] if "repeats" in candidates else [None] * len(candidates)
-    lists = [RULED_OUT if star or again is False else STRONG if sign == "" and score >= STRONG_SCORE else WORTH_A_LOOK
-             for sign, score, star, again in zip(found, scores, known, back)]
-    out = candidates.assign(double_star_signs=pd.Series(found, index=candidates.index, dtype=object),
-                            known_double_star=pd.Series(known, index=candidates.index, dtype=object), list=lists)
+    kept = pd.to_numeric(candidates["depth_kept"], errors="coerce") if "depth_kept" in candidates else [float("nan")] * len(candidates)
+    vanishes = [share < MIN_DEPTH_KEPT and again is not True for share, again in zip(kept, back)]
+    lists = [RULED_OUT if star or again is False else STRONG if sign == "" and score >= STRONG_SCORE and not gone else WORTH_A_LOOK
+             for sign, score, star, again, gone in zip(found, scores, known, back, vanishes)]
+    out = candidates.assign(double_star_signs=pd.Series([NO_SIGNS if sign == "" else sign for sign in found], index=candidates.index, dtype=object),
+                            known_double_star=pd.Series([NOT_KNOWN if name == "" else name for name in known], index=candidates.index, dtype=object), list=lists)
     return out.sort_values("list", kind="stable", key=lambda names: names.map([STRONG, WORTH_A_LOOK, RULED_OUT].index))

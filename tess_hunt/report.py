@@ -57,8 +57,8 @@ def write_summary(out_dir, rows, n_by_pool, candidates):
             lines.append(f"| {r.get('list', '')} | {r['tic']} | {r['pool']} | {r['sector']} | {r['period']:.5f} | "
                          f"{r['t0']:.4f} | {r['depth_ppm']:.0f} | {r['dur_h']:.2f} | "
                          f"{r['snr']:.1f} | {r['score']:.2f} | {ANSWER[r.get('neighbour_ruled_out')]} | "
-                         f"{'unknown' if signs is None else signs or 'none'} | "
-                         f"{'unknown' if known is None else known or 'no'} | {ANSWER[r.get('repeats')]} |")
+                         f"{'unknown' if signs is None else signs} | "
+                         f"{'unknown' if known is None else known} | {ANSWER[r.get('repeats')]} |")
     else:
         lines.append("Nothing survived vetting. That is the usual first-pass result.")
     lines += ["", "Before any CTOI: inspect plots, check the target pixel file for a nearby",

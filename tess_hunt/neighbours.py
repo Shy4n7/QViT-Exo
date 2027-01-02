@@ -14,7 +14,10 @@ import pandas as pd
 
 log = logging.getLogger(__name__)
 
-SERVER = "vizier.cfa.harvard.edu"
+# copies of the same catalogues. In January 2027 the first two were broken at the same time
+SERVERS = ("vizier.cfa.harvard.edu", "vizier.cds.unistra.fr", "vizier.idia.ac.za")
+_answered = None  # the server that answered last is asked first
+TIMEOUT = 120  # seconds; the slowest server needs about 70 for a full batch
 CATALOG = "IV/39/tic82"
 RADIUS_ARCSEC = 63.0    # three TESS pixels
 APERTURE_ARCSEC = 21.0  # light of a star this close is taken as fully inside the aperture
@@ -23,27 +26,38 @@ BATCH = 25
 ATTEMPTS = 3
 
 
+def _ask(vizier, catalog: str, centres, radius):
+    """The answer of the first server that works."""
+    global _answered
+    servers = sorted(SERVERS, key=lambda server: server != _answered)
+    for attempt in range(ATTEMPTS):
+        for server in servers:
+            vizier.VIZIER_SERVER = server
+            try:
+                found = vizier.query_region(centres, radius=radius, catalog=catalog)
+            except Exception as e:
+                log.warning("%s query failed at %s: %s", catalog, server, e)
+                error = e
+            else:
+                _answered = server
+                return found
+        if attempt < ATTEMPTS - 1:
+            clock.sleep(5 * (attempt + 1))
+    raise error
+
+
 def cone_search(stars: pd.DataFrame, catalog: str, columns: list[str], radius_arcsec: float) -> pd.DataFrame:
     """stars: tic, ra, dec. Every catalogue entry near one of them, with the star's tic as "target"."""
     import astropy.units as u
     from astropy.coordinates import SkyCoord
     from astroquery.vizier import Vizier
 
-    vizier = Vizier(columns=columns, row_limit=-1, timeout=180)
-    vizier.VIZIER_SERVER = SERVER
+    vizier = Vizier(columns=columns, row_limit=-1, timeout=TIMEOUT)
     tables = []
     for start in range(0, len(stars), BATCH):
         part = stars.iloc[start:start + BATCH].reset_index(drop=True)
         where = SkyCoord(part["ra"].to_numpy() * u.deg, part["dec"].to_numpy() * u.deg)
-        for attempt in range(ATTEMPTS):
-            try:
-                found = vizier.query_region(where, radius=radius_arcsec * u.arcsec, catalog=catalog)
-                break
-            except Exception as e:
-                log.warning("%s query failed: %s", catalog, e)
-                if attempt == ATTEMPTS - 1:
-                    raise
-                clock.sleep(5 * (attempt + 1))
+        found = _ask(vizier, catalog, where, radius_arcsec * u.arcsec)
         if found:
             table = found[0].to_pandas()
             tables.append(table.assign(target=part["tic"].to_numpy()[table["_q"].to_numpy(int) - 1]))

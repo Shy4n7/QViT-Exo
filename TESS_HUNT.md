@@ -73,8 +73,8 @@ decide alone, so more false alarms get through. The column `judge` says which of
 5. Vet (hard checks must all pass): SNR >= 7.1, SDE >= 8, >= 2 transits, no
    single event dominates, odd/even depth < 3 sigma or 15%, secondary eclipse < 3 sigma,
    depth < 5%, implied radius < 2 Jupiter radii, duty cycle < 0.15, box beats a
-   sinusoid, centroid shift < 8 sigma (when centroids exist), no catalogued
-   object within 2' at the same period or a simple multiple. Soft flags:
+   sinusoid and any wave at 1/2 to 1/6 of the period, centroid shift < 8 sigma (when centroids exist),
+   no catalogued object within 2' at the same period or a simple multiple. Soft flags:
    duration too long for the star, transits at data-gap edges. A dip shorter than a
    quarter of a central transit is rejected too.
    For stars with more than four sectors, more than the models learned from, every dip is also
@@ -83,9 +83,13 @@ decide alone, so more false alarms get through. The column `judge` says which of
    planets, and it rejected all 3 signals that the models had accepted in the first nightly deep
    search (`results/tess/steady_check.json`).
    If `scripts/train_weighed.py` has been run, only SNR, the number of transits, the
-   orbit, the sinusoid test, the too-short test and the neighbour match stay strict
-   (`STRICT` in `tess_hunt/weighed.py`). The trained model weighs the other checks
-   together with the light curve and the camera images.
+   orbit, the sinusoid and faster-wave tests, the too-short test, the neighbour match and a looser
+   size limit of 3 Jupiter radii stay strict (`STRICT` in `tess_hunt/weighed.py`). The trained
+   model weighs the other checks together with the light curve and the camera images.
+   The faster-wave test and the 3 Jupiter radii limit reject none of 206 known planets outside the blind test.
+   A star without a listed radius gets one from its colour, brightness and distance; most of these are large stars.
+   A candidate whose dips keep less than half their depth in other sectors is not put on the strong
+   list, unless the dips are still clear there.
 6. Score: transparent baseline score from SNR and checks. If a checkpoint is
    given, QViT-Exo also scores the folded light curve. It was trained on Kepler
    DR25, so its TESS scores are a second opinion.

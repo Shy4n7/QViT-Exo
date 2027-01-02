@@ -19,12 +19,32 @@ MIN_ODD_EVEN_DIFFERENCE = 0.15  # fraction of the depth
 # the stars outside the blind test falls below it.
 MIN_DURATION_RATIO = 0.25  # of a transit across the middle of the star
 
+WAVES = (2, 3, 4, 5, 6)  # the search starts at 0.5 days and finds a faster wave at a multiple of its period
+
 
 def _sig(a, b):
     """Significance of the difference of two (value, err) pairs."""
     (va, ea), (vb, eb) = a, b
     s = np.hypot(ea, eb)
     return abs(va - vb) / s if s > 0 else 0.0
+
+
+def short_wave(time, flat, sig: Signal) -> float:
+    """How much better a wave at a fraction of the period explains the light than the dips do. Above 1 the wave is better.
+
+    The dips of a planet stay below 1 at every fraction, because they are short.
+    """
+    light = flat - flat.mean()
+    inside = transit_mask(time, sig.period, sig.t0, sig.duration, pad=1.0)
+    if not 0 < inside.sum() < inside.size:
+        return 0.0
+    dips = inside.sum() * light[inside].mean() ** 2 + (~inside).sum() * light[~inside].mean() ** 2
+    best = 0.0
+    for n in WAVES:
+        angle = 2 * np.pi * n * (time - sig.t0) / sig.period
+        waves = np.column_stack([np.ones(time.size), np.cos(angle), np.sin(angle)])
+        best = max(best, np.sum((waves @ np.linalg.lstsq(waves, light, rcond=None)[0]) ** 2))
+    return float(best / dips) if dips > 0 else 0.0
 
 
 def expected_duration_days(period, r_star=1.0, m_star=1.0):
@@ -74,6 +94,8 @@ def vet(sig: Signal, time, flat, centroid=None, star=None, known_nearby=()):
     rs = star.get("radius") or np.nan
     rp_rj = np.sqrt(max(sig.depth, 0)) * rs * RSUN_PER_RJUP if np.isfinite(rs) else np.nan
     checks["rp<2RJ"] = (not (rp_rj > 2.0), None if np.isnan(rp_rj) else round(rp_rj, 2), "hard")
+    # planets can measure a little above 2, but nothing above 3 is one. This limit also holds when a model judges the rest
+    checks["rp<3RJ"] = (not (rp_rj > 3.0), checks["rp<2RJ"][1], "hard")
 
     # 8. duration consistent with the star (too long -> giant host or EB)
     ms = star.get("mass") or (rs if np.isfinite(rs) else 1.0)
@@ -93,6 +115,10 @@ def vet(sig: Signal, time, flat, centroid=None, star=None, known_nearby=()):
     # astropy: harmonic_delta_log_likelihood > 0 means a sinusoid fits better.
     h = float(st["harmonic_delta_log_likelihood"])
     checks["not_sinusoid"] = (h < 0, round(h, 1), "hard")
+
+    # a faster wave, found at a multiple of its period
+    wave = short_wave(np.asarray(time), np.asarray(flat), sig)
+    checks["not_short_wave"] = (wave < 1, round(wave, 2), "hard")
 
     # 10. transits not piled at data-gap edges (momentum dumps, scattered light)
     m = transit_mask(time, sig.period, sig.t0, sig.duration, pad=1.0)

@@ -27,6 +27,9 @@ def test_only_strict_rules_reject_alone():
     assert weighed.passes_strict("") and weighed.passes_strict(float("nan"))
     assert weighed.passes_strict("odd_even_equal;secondary<3sig;duration_ok")
     assert not weighed.passes_strict("odd_even_equal;not_too_short")
+    assert not weighed.passes_strict("not_short_wave")
+    assert weighed.passes_strict("rp<2RJ")  # two known planets measure slightly above 2 Jupiter radii
+    assert not weighed.passes_strict("rp<2RJ;rp<3RJ")
 
 
 class NoImages:

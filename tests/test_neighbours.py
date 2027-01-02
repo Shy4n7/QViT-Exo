@@ -1,5 +1,7 @@
 import numpy as np
 import pandas as pd
+import pytest
+from astropy.table import Table
 
 from tess_hunt import neighbours
 from tess_hunt.neighbours import add_neighbour_check, deepest_neighbour_dip
@@ -30,3 +32,50 @@ def test_check_marks_candidates_and_survives_no_network(monkeypatch, tmp_path):
     row = {"pool": "p", "sector": 1, "period": 1.0, "t0": 1.0, "dur_h": 1.0, "snr": 9.0, "score": 0.5}
     records = [{**row, **r} for r in unknown.to_dict("records")]
     assert "| unknown |" in write_summary(tmp_path, records, {}, records).read_text()
+
+
+@pytest.fixture
+def servers(monkeypatch):
+    """Three servers; the ones in the returned set are broken. asked lists every request."""
+    from astroquery.vizier import VizierClass
+
+    broken, asked = set(), []
+
+    def query_region(self, centres, radius, catalog):
+        asked.append(self.VIZIER_SERVER)
+        if self.VIZIER_SERVER in broken:
+            raise OSError("Exceeded 30 redirects.")
+        return [Table({"_q": [1]})]
+
+    monkeypatch.setattr(VizierClass, "query_region", query_region)
+    monkeypatch.setattr(neighbours, "SERVERS", ("a", "b", "c"))
+    monkeypatch.setattr(neighbours, "_answered", None)
+    monkeypatch.setattr(neighbours.clock, "sleep", lambda seconds: None)
+    return broken, asked
+
+
+STARS = pd.DataFrame({"tic": [7], "ra": [1.0], "dec": [2.0]})
+
+
+def test_the_next_server_is_asked_if_one_is_broken(servers):
+    broken, asked = servers
+    broken |= {"a", "b"}
+    assert neighbours.cone_search(STARS, "x", [], 4.0)["target"].tolist() == [7]
+    assert asked == ["a", "b", "c"]
+
+
+def test_the_server_that_answered_is_asked_first_the_next_time(servers):
+    broken, asked = servers
+    broken |= {"a", "b"}
+    neighbours.cone_search(STARS, "x", [], 4.0)
+    asked.clear()
+    neighbours.cone_search(STARS, "x", [], 4.0)
+    assert asked == ["c"]
+
+
+def test_every_server_gets_several_tries_before_the_check_is_given_up(servers):
+    broken, asked = servers
+    broken |= {"a", "b", "c"}
+    with pytest.raises(OSError):
+        neighbours.cone_search(STARS, "x", [], 4.0)
+    assert asked == ["a", "b", "c"] * neighbours.ATTEMPTS
